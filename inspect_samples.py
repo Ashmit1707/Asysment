@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import sys
 from tempfile import TemporaryDirectory
+from preparation import source_facts, test_count_checks as check_counts
 
 KIT = Path(__file__).resolve().parent / "starter-kit"
 sys.path.insert(0, str(KIT))
@@ -54,17 +55,18 @@ def inspect_repo(repo, build, claims, terms):
                for line in log.splitlines()
                if re.search(r"fatal error:|^Ran \d+ tests?|^# tests \d+|^\d+ passed,", line)]
 
-    matches = []
-    if terms:
-        # Read tracked blobs from HEAD. Never follow symlinks or run candidate code.
-        for entry in git("ls-tree", "-rz", "HEAD").split("\0"):
-            if not entry.startswith("100"):
-                continue
-            meta, path = entry.split("\t", 1)
-            body = git("cat-file", "blob", meta.split()[2])
-            if "\0" in body:
-                continue
-            for n, line in enumerate(body.splitlines(), 1):
+    matches, facts = [], []
+    # Read tracked blobs from HEAD. Never follow symlinks or run candidate code.
+    for entry in git("ls-tree", "-rz", "HEAD").split("\0"):
+        if not entry.startswith("100"):
+            continue
+        meta, path = entry.split("\t", 1)
+        body = git("cat-file", "blob", meta.split()[2])
+        if "\0" in body:
+            continue
+        facts.extend(source_facts(name, path, body))
+        if terms:
+            for n, line in enumerate(body.split("\n"), 1):
                 if any(term.casefold() in line.casefold() for term in terms):
                     matches.append({"text": line, "evidence": {
                         "type": "code", "repo": name, "path": path,
@@ -79,6 +81,7 @@ def inspect_repo(repo, build, claims, terms):
             removed.append({"text": line[1:], "evidence": {
                 "type": "commit", "repo": name, "commit": sha}})
     return {"repo": name, "claims": claims, "build": build["status"],
+            "source_facts": facts, "test_counts": check_counts(claims, signals),
             "removed_readme_lines": removed,
             "run_exit_code": build["run_exit_code"], "build_signals": signals,
             "author_groups": len(authors), "history": history, "literal_matches": matches}
@@ -98,7 +101,7 @@ def audit(folder, terms=()):
         checker = _Checker("audit", Reference(tmp), [], problems, [])
         for result in results:
             refs = result["claims"] + result["build_signals"]
-            for key in ("history", "literal_matches", "removed_readme_lines"):
+            for key in ("history", "literal_matches", "removed_readme_lines", "source_facts"):
                 refs.extend(item["evidence"] for item in result[key])
             checker.evidence({"evidence": refs}, result["repo"])
         if problems:
