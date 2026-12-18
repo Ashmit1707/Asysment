@@ -1,0 +1,4 @@
+starter-kit/
+__pycache__/
+.venv/
+.env
