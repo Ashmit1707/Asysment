@@ -1,4 +1,16 @@
-# Asysment • Phase 1 handoff
+# Asysment • Preparation handoff
+
+## Current checkpoint
+
+Start at `brief.py` with `Interviewer.start`. It accepts the five official inputs for both modes. It returns a brief and keeps it in memory for the next turn. The rest of the interview interface is still pending. The executable sample checker uses the kit only to stage fixtures and validate replies. Runtime preparation uses Python and Git offline.
+
+From Ubuntu in `/mnt/d/Hackathons/IICPC/Asysment`, run `python3 -m unittest -v test_brief test_inspect_samples` for all tests. Run `python3 check_briefs.py` to regenerate `starter-kit/briefs.json`. Open `candidate_04-individual` first to inspect the distinction between the Dockerfile, the unchecked deployment tasks and the unsupported speed claim. Compare the two entries for candidate 01 to see the effect of the job description.
+
+Change `interviewer.py` for resume parsing, job requirements, history and source rules. Change `brief.py` for narrow verifiable claims, ordering and the interview plan. A required topic counts once if any associated source construct matches its label. Preferred matches break ties, then input order. The counts are included in each project. These are topic counts for scheduling, never scores for a person.
+
+The verifier uses explicit patterns and concept synonyms. It does not perform general language inference. Compound claims stay open while narrower statements receive separate evidence. Pattern matches can miss unfamiliar implementations and mistake literals or unused code for live features. Test totals are drawn from supplied logs. Validate new rules against a negative example before trusting them. Git addresses and removed text are leads only. The current checks validate references and format, not factual correctness or interview quality.
+
+**Next change** — implement `suggest`, `asked` and `record` using the stored brief. Start with an interviewer overriding the suggestion. Assert that the answer is judged against the actual question, that the exact answer quote and source lines survive, and that repeated suggestions do not consume the ten-question budget. Then add live notes, report and ranking. Keep both participant-only files untouched.
 
 ## Resume here
 
@@ -19,7 +31,7 @@ The existing check-kit.sh runs the organizers' minimal example. It does not exer
 - **Source analysis** lives in preparation.py. Python definitions and imports use AST. Other language imports are lexical hints. Add parsers here if they improve evidence quality.
 - **Sample input** lives in inspect_samples.py. It uses exact URL lines and adjacent bullets, so wrapped prose and unlinked projects need more handling. The sample adapter uses the kit's private evidence checker. Keep that dependency out of the submitted runtime.
 - **Regression checks** live in test_inspect_samples.py. Sample names appear in tests only. A passing reference check means the cited location exists. It cannot establish that a claim is true.
-- **Next implementation** should connect start() to the already unpacked paths from the harness. Read starter-kit/docs/PROTOCOL.md and REPORT_FORMAT.md. Split compound claims into testable facts, match each to source and job requirements, and return a cited brief for every project. Keep unsupported portions open. Test using both the individual and shared job descriptions. Then implement the interview loop, reports and ranking. No model has been selected or timed.
+- **Interface details** are in starter-kit/docs/PROTOCOL.md and REPORT_FORMAT.md. No model has been selected or timed.
 
 ## Manual interview probes
 
