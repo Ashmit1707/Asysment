@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 
 from interviewer import linked, requirements, resume_projects, scan
+from conversation import Conversation
 from preparation import LANGUAGES, test_count_checks
 
 
@@ -104,7 +105,7 @@ def prepare_project(repo, build, bullets, needs):
     return project
 
 
-class Interviewer:
+class Interviewer(Conversation):
     def start(self, resume, repos, job_description, build_results, mode):
         self.mode = mode
         self.requirements = requirements(Path(job_description["path"]).read_text())
@@ -155,4 +156,5 @@ class Interviewer:
             if alerts:
                 summary += " Failed builds: " + ", ".join(alerts) + "."
         self.brief = {"summary": summary, "projects": projects, "plan": plan[:10]}
+        self.begin(projects, repos)
         return self.brief
