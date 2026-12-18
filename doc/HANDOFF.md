@@ -1,16 +1,25 @@
-# Asysment • Preparation handoff
+# Asysment • Interview loop handoff
 
 ## Current checkpoint
 
-Start at `brief.py` with `Interviewer.start`. It accepts the five official inputs for both modes. It returns a brief and keeps it in memory for the next turn. The rest of the interview interface is still pending. The executable sample checker uses the kit only to stage fixtures and validate replies. Runtime preparation uses Python and Git offline.
+Start with `brief.Interviewer`. Call `start`, then `suggest`, `asked` with the actual question and `record` with the answer. Call `notes` between turns. Report and ranking are still pending. The executable sample checker uses the kit only to stage fixtures and validate replies. Runtime uses Python and Git offline.
 
-From Ubuntu in `/mnt/d/Hackathons/IICPC/Asysment`, run `python3 -m unittest -v test_brief test_inspect_samples` for all tests. Run `python3 check_briefs.py` to regenerate `starter-kit/briefs.json`. Open `candidate_04-individual` first to inspect the distinction between the Dockerfile, the unchecked deployment tasks and the unsupported speed claim. Compare the two entries for candidate 01 to see the effect of the job description.
+In WSL, run `cd /mnt/d/Hackathons/IICPC/Asysment` followed by `python3 -m unittest -v test_conversation test_brief test_inspect_samples`. The conversation tests regenerate `starter-kit/interviews.json`. These are scripted stress cases with vague, empty and manipulative answers. Use `test_override_then_correction` and `test_clear_answer_gets_worked_example` for direct examples of better answers. The validator checks transcripts through live notes. It does not establish answer quality or exercise final reports.
+
+### Changing the interview
+
+- In `conversation.py`, edit `CHECKS` for source-specific questions, `EXAMPLES` for worked problems and `make_probes` for question order. Questions use preparation labels. A new label in `interviewer.py` needs a corresponding probe to receive a specialized technical check.
+- `asked` resolves overrides. `record` keeps the actual question in `self.turns[i]["probe"].question`. Notes preserve earlier contradictions alongside later corrections. A commit-file match only confirms that a revision touched a file. Never infer ownership from that alone.
+- One clarification or example can follow a probe when enough turns remain for the planned areas. This is a scheduling choice to avoid spending the ten-turn allowance on one topic. Suggestions are repeatable. A null suggestion ends AI-only mode. Copilots can still ask a question within the limit.
+- Evaluation is rule-based. Open-ended design reasoning and job-fit answers generally stay unclear. Unrecognized paraphrases, negation and ambiguous questions need review. A topic word can match by accident. No general protection against prompt injection or broad semantic accuracy has been established.
+
+Run `python3 check_briefs.py` to regenerate `starter-kit/briefs.json`. Open `candidate_04-individual` first to inspect the distinction between the Dockerfile, the unchecked deployment tasks and the unsupported speed claim. Compare the two entries for candidate 01 to see the effect of the job description.
 
 Change `interviewer.py` for resume parsing, job requirements, history and source rules. Change `brief.py` for narrow verifiable claims, ordering and the interview plan. A required topic counts once if any associated source construct matches its label. Preferred matches break ties, then input order. The counts are included in each project. These are topic counts for scheduling, never scores for a person.
 
 The verifier uses explicit patterns and concept synonyms. It does not perform general language inference. Compound claims stay open while narrower statements receive separate evidence. Pattern matches can miss unfamiliar implementations and mistake literals or unused code for live features. Test totals are drawn from supplied logs. Validate new rules against a negative example before trusting them. Git addresses and removed text are leads only. The current checks validate references and format, not factual correctness or interview quality.
 
-**Next change** — implement `suggest`, `asked` and `record` using the stored brief. Start with an interviewer overriding the suggestion. Assert that the answer is judged against the actual question, that the exact answer quote and source lines survive, and that repeated suggestions do not consume the ten-question budget. Then add live notes, report and ranking. Keep both participant-only files untouched.
+**Next change** — implement `report()` from the brief and turn evidence, starting with an interview that ends before any answer. Use the official report schema and test corrections and thin evidence before implementing `rank()` on a fresh instance. Keep both participant-only files untouched.
 
 ## Resume here
 
