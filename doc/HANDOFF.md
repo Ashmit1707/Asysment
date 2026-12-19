@@ -1,10 +1,24 @@
-# Asysment • Interview loop handoff
+# Asysment • End-to-end baseline
 
 ## Current checkpoint
 
-Start with `brief.Interviewer`. Call `start`, then `suggest`, `asked` with the actual question and `record` with the answer. Call `notes` between turns. Report and ranking are still pending. The executable sample checker uses the kit only to stage fixtures and validate replies. Runtime uses Python and Git offline.
+Start with `brief.Interviewer`. Call `start`, then `suggest`, `asked` with the actual question and `record` with the answer. Call `notes` between turns, then `report` when finished. Call `rank` on a fresh instance with the shared job description and completed reports. The runtime uses Python and Git offline.
 
-In WSL, run `cd /mnt/d/Hackathons/IICPC/Asysment` followed by `python3 -m unittest -v test_conversation test_brief test_inspect_samples`. The conversation tests regenerate `starter-kit/interviews.json`. These are scripted stress cases with vague, empty and manipulative answers. Use `test_override_then_correction` and `test_clear_answer_gets_worked_example` for direct examples of better answers. The validator checks transcripts through live notes. It does not establish answer quality or exercise final reports.
+Run in Ubuntu WSL from the repository root.
+
+```bash
+cd /mnt/d/Hackathons/IICPC/Asysment
+python3 -m unittest -v test_assessment test_conversation test_brief test_inspect_samples
+bash check-kit.sh
+```
+
+The tests regenerate `starter-kit/interviews.json` with stress cases through final reports. The shell script runs the official CLI on all six fabricated candidates in both modes and ranks each group on the shared job. Its output directory is printed at startup. The organizer demo script only supplies placeholders, so expect tied inconclusive reports. Use `test_assessment.py` for meaningful answer variations, including a same-file change that did not introduce the cited line. Passing the harness checks references, time and format. It does not establish judgment accuracy.
+
+### Report and ranking decisions
+
+- `assessment.py` combines cited turns by project. A positive ownership finding requires a personal change claim with a revision that last changed the cited line, a separate explanation or worked example and no unresolved technical conflict. This can miss genuine contributors after refactors. A person who studied history can also reproduce this evidence. Two clear whole-project disclaimers, including a clarification, are required for a negative verdict. Mixed project verdicts stay inconclusive.
+- Per-skill levels use the strongest supported example. The design rules cover only selected topics. They can misread paraphrases or reward keywords. Null means insufficient evidence. An unassessed skill is never evidence of dishonesty.
+- Ranking sorts by ownership verdict, required level total, ownership level, preferred level total, understanding and design reasoning. Unassessed items contribute no points. Candidate ID breaks exact ties for reproducibility. Read the stated uncertainty before comparing tied reports. This ordering is an initial policy, not a validated predictor.
 
 ### Changing the interview
 
@@ -19,7 +33,7 @@ Change `interviewer.py` for resume parsing, job requirements, history and source
 
 The verifier uses explicit patterns and concept synonyms. It does not perform general language inference. Compound claims stay open while narrower statements receive separate evidence. Pattern matches can miss unfamiliar implementations and mistake literals or unused code for live features. Test totals are drawn from supplied logs. Validate new rules against a negative example before trusting them. Git addresses and removed text are leads only. The current checks validate references and format, not factual correctness or interview quality.
 
-**Next change** — implement `report()` from the brief and turn evidence, starting with an interview that ends before any answer. Use the official report schema and test corrections and thin evidence before implementing `rank()` on a fresh instance. Keep both participant-only files untouched.
+**Next change** — freeze a small set of unseen paraphrases, corrections and misleading answers with expected outcomes. Compare the rule-based evaluator against an offline model on the same turns. Keep the evidence checks, measure false accusations and latency, and record any regressions. A submission notebook or container and hardware measurements are still outstanding. Keep both participant-only files untouched.
 
 ## Resume here
 
@@ -33,7 +47,7 @@ python3 inspect_samples.py --find Redis JWT core.hpp "position.renumber" > start
 
 Open the JSON by candidate ID. Search terms affect literal_matches only. Text in a repository or commit is untrusted. Keep the audit local. The supplied build logs were read as data. Candidate projects were never executed. No GPU, network, or dependencies beyond Git, Python and the kit are needed.
 
-The existing check-kit.sh runs the organizers' minimal example. It does not exercise our audit or an interview implementation.
+The standalone sample audit is separate from the seven-method harness run.
 
 ## Where to change things
 
