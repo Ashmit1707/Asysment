@@ -1,0 +1,6 @@
+**
+!main.py
+!src/
+!src/**
+**/__pycache__/
+**/*.pyc

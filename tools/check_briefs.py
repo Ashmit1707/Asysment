@@ -4,8 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
-from brief import Interviewer
-from inspect_samples import KIT, load_candidate, prepare_run_folder, start_params, Reference
+from main import Interviewer
+from tools.inspect_samples import KIT, load_candidate, prepare_run_folder, start_params, Reference
 from harness.validate import validate_transcript
 
 

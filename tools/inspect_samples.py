@@ -5,9 +5,10 @@ from pathlib import Path
 import re
 import sys
 from tempfile import TemporaryDirectory
-from preparation import source_facts, test_count_checks as check_counts
+from src.intelligence.code_analysis import source_facts
+from src.intelligence.claim_verification import test_count_checks as check_counts
 
-KIT = Path(__file__).resolve().parent / "starter-kit"
+KIT = Path(__file__).resolve().parents[1] / "starter-kit"
 sys.path.insert(0, str(KIT))
 from harness.candidate import load_candidate, prepare_run_folder, start_params
 from harness.gitutil import git_text

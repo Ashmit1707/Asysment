@@ -1,0 +1,40 @@
+from pathlib import Path
+
+from src.ingestion.job_description import requirements
+from src.assessment.report import clean, grounded
+
+
+def rank_reports(job_description, reports):
+    needs = requirements(Path(job_description["path"]).read_text())
+    ordered = []
+    for entry in reports:
+        report = entry["report"]
+        verdict = report["verdict"]
+        if verdict != "Inconclusive" and not grounded(report["evidence"]):
+            verdict = "Inconclusive"
+
+        def level(item):
+            return (item["level"] or 0) if grounded(item["evidence"]) else 0
+
+        levels = {clean(f["requirement"]): level(f) for f in report["job_fit"]}
+        required = sum(levels.get(clean(n["quote"]), 0) for n in needs if not n["optional"])
+        preferred = sum(levels.get(clean(n["quote"]), 0) for n in needs if n["optional"])
+        skills = report["skills"]
+        key = ({"Author": 0, "Inconclusive": 1, "Not Author": 2}[verdict],
+               -required, -level(skills["ownership"]), -preferred,
+               -level(skills["understanding"]), -level(skills["design_reasoning"]))
+        reason = {"Author": "Ownership corroborated", "Not Author": "Reported non-authorship",
+                  "Inconclusive": "Ownership unresolved, ranked between confirmed and disclaimed ownership"}[verdict]
+        reason += f". Required levels total {required}, preferred {preferred}, ownership {level(skills['ownership']) or 'unassessed'}."
+        strongest_need = max(needs, key=lambda n: levels.get(clean(n["quote"]), 0), default=None)
+        if strongest_need and levels.get(clean(strongest_need["quote"]), 0):
+            topic = " ".join(strongest_need["quote"].partition(":")[0].split()).rstrip(".")
+            reason += f" {topic} reached level {levels[clean(strongest_need['quote'])]}."
+        ordered.append((key, entry["candidate"], reason))
+    ordered.sort()
+    ranking = []
+    for i, (key, candidate, reason) in enumerate(ordered):
+        if (i and ordered[i-1][0] == key) or (i+1 < len(ordered) and ordered[i+1][0] == key):
+            reason += " Equal evidence, ordered by candidate ID."
+        ranking.append(dict(candidate=candidate, reason=reason))
+    return {"ranking": ranking}

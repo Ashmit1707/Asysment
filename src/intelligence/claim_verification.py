@@ -1,0 +1,114 @@
+from pathlib import Path
+import re
+
+from src.ingestion.repository import scan
+from src.intelligence.retrieval import linked, select_operations
+from src.intelligence.code_analysis import LANGUAGES, symbols
+
+
+def test_count_checks(claims, signals):
+    """Check only counts reported by a runner, never authorship or test coverage."""
+    checks = []
+    for claim in claims:
+        match = re.search(r"\b(\d+)\s+(?:(?:unit|unittest|api|and)\s+)*tests\b",
+                          claim["quote"], re.I)
+        if not match:
+            continue
+        expected = int(match[1])
+        counts = []
+        for signal in signals:
+            found = re.match(r"(?:Ran (\d+) tests?\b|# tests (\d+)$|(\d+) passed, (\d+) failed)",
+                             signal["quote"])
+            if found:
+                counts.append((sum(int(v) for v in found.groups() if v), signal))
+        observed = counts[0][0] if len(counts) == 1 else None
+        checks.append({"claimed_count": expected, "runner_count": observed,
+                       "matches": None if observed is None else expected == observed,
+                       "evidence": [claim] + [s for _, s in counts]})
+    return checks
+
+
+
+def prepare_project(repo, build, bullets, needs):
+    name = repo["name"]
+    facts, pending, contributors, provenance, leads = scan(repo)
+    statements, claims = [], []
+    build_ref = {"type": "build", "repo": name}
+    signals = []
+    for key in ("build_log_path", "run_output_path"):
+        if build.get(key):
+            for line in Path(build[key]).read_text(errors="replace").splitlines():
+                if re.search(r"^Ran \d+ tests?|^# tests \d+|^\d+ passed,|fatal error:", line):
+                    signals.append(dict(build_ref, quote=line))
+    if build["status"] == "failure":
+        error = next((s for s in signals if "fatal error:" in s["quote"]), None)
+        message = "Build failed. " + (error["quote"] if error else "Ask how to reproduce the failure.")
+        statements.append({"text": message, "evidence": [error or build_ref]})
+    if build.get("run_exit_code") not in (None, 0):
+        statements.append({"text": "The supplied run exited unsuccessfully.", "evidence": [build_ref]})
+    if provenance:
+        statements.append({"text": "A README edit removed a possible source credit. Ask what was adapted.",
+                           "evidence": [provenance]})
+    if len(contributors) > 1:
+        statements.append({"text": "Commits use different author addresses. Clarify the division of work.",
+                           "evidence": contributors})
+
+    chosen = select_operations(leads, bullets, needs)
+    for kind, (value, ref) in chosen.items():
+        words = symbols(value + " " + ref["path"])
+        facts[f"{kind} {value}"] = ("|".join(sorted(words)), ref)
+    checked = set()
+    for bullet in bullets:
+        quote = {"type": "resume", "quote": bullet}
+        matches = linked(bullet, facts)
+        refs = list(matches.values())
+        for key, ref in pending.items():
+            if key in symbols(bullet) and key not in checked:
+                checked.add(key)
+                refs.append(ref)
+                statements.append({"text": f"The README lists {key.upper()} as unfinished. Check the revision.",
+                                   "evidence": [quote, ref]})
+        # Keep personal credit, deployment, and benchmark claims open even when
+        # the implementation contains a related construct.
+        unresolved = {"claim": bullet, "status": "unverifiable", "evidence": [quote, *refs]}
+        claims.append(unresolved)
+        for check in test_count_checks([quote], signals):
+            if check["matches"] is not None:
+                status = "verified" if check["matches"] else "contradicted"
+                if re.fullmatch(r"\d+ tests\.?", bullet, re.I):
+                    unresolved.update(status=status, evidence=check["evidence"])
+                else:
+                    claims.append({"claim": f"The supplied test run reports {check['claimed_count']} tests.",
+                                   "status": status, "evidence": check["evidence"]})
+
+        for label, ref in matches.items():
+            if label not in checked and (label.startswith("branch ") or label == "Docker build definition"):
+                detail = ("The code checks " + label[7:] if label.startswith("branch ")
+                          else "The repository contains a Docker build definition.")
+                claims.append({"claim": detail, "status": "verified", "evidence": [quote, ref]})
+                checked.add(label)
+
+    languages = [key for key in facts if key in LANGUAGES.values()]
+    features = [key for key in facts if key not in languages and key != "Test source"]
+    for label, (_, ref) in facts.items():
+        statements.append({"text": f"{label} in {ref['path']} at line {ref['start_line']}.",
+                           "evidence": [ref]})
+    hits = []
+    for need in needs:
+        label = need["quote"].split(":")[0].rstrip(".")
+        related = linked(label, facts)
+        if related:
+            hits.append((label, need["optional"]))
+            statements.append({"text": f"Probe {label} using {', '.join(related)}.",
+                               "evidence": [{"type": "job_description", "quote": need["quote"]},
+                                            *related.values()]})
+    overview = ", ".join(languages) or "Source language unresolved"
+    if features:
+        overview += " — " + ", ".join(features)
+    relevance = ("Interview topics include " + ", ".join(label for label, _ in hits)
+                 if hits else "No direct requirement match found. Ask about transferable skills.")
+    project = dict(name=name, repo=name, build_status=build["status"], claims=claims,
+                   overview=overview, relevance=relevance, statements=statements)
+    project["requirement_matches"] = {"required": sum(not optional for _, optional in hits),
+                                      "preferred": sum(optional for _, optional in hits)}
+    return project

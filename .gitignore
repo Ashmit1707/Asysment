@@ -2,3 +2,5 @@ starter-kit/
 __pycache__/
 .venv/
 .env
+.local/
+*.pyc

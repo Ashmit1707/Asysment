@@ -1,10 +1,8 @@
-"""Summarize only demonstrated behavior. Ranking consumes final reports alone."""
 from copy import deepcopy
-from pathlib import Path
 import re
+from pathlib import Path
 
-from interviewer import requirements
-from conversation import disclaims_project
+from src.interview.evaluation import disclaims_project
 
 
 def unique(*lists):
@@ -38,22 +36,11 @@ def design_level(turn, mechanisms):
     answer = clean(turn["answer"])
     if not mechanisms or not grounded(turn["evidence"]) or "independent technical" in turn["assessment"]:
         return None
-    # These pairs apply only when the underlying mechanism was established earlier.
-    tradeoffs = {
-        "SQL orders rows by two descending keys": (r"tie|same time|timestamp", r"order|stable|determin|ambig|id"),
-        "Append-mode file access": (r"rewrite|append|old records", r"disk|growth|grow|space|scan|compact"),
-        "Deleted hash slot marker": (r"probe|chain|lookup", r"longer|slow|load|rehash|compact"),
-        "Linked list iterator": (r"constant|o\(1\)|scan", r"memory|pointer|overhead|allocation"),
-        "Offset and limit pagination": (r"offset|page", r"skip|scan|slow|duplicate|miss"),
-        "Reordering operation": (r"gap|renumber", r"write|precision|cost|slow"),
-        "Explicit file synchronization": (r"durab|loss|crash|persist", r"latency|slow|throughput|cost"),
-    }
     for topic, refs in mechanisms.items():
-        if topic not in tradeoffs or not any(ref in turn["probe"].evidence for ref in refs if ref["type"] == "code"):
+        if not any(ref in turn["probe"].evidence for ref in refs if ref["type"] == "code"):
             continue
-        if not all(re.search(pattern, answer) for pattern in tradeoffs[topic]):
-            continue
-        if not re.search(r"\b(because|but|so|instead|costs?|avoids?|prevents?|reduces?|since|means)\b", answer):
+        if not (re.search(r"\b(?:because|since|allows?|prevents?|avoids?|reduces?)\b", answer)
+                and re.search(r"\b(?:but|however|instead|trade.?off|costs?|at the expense)\b", answer)):
             continue
         adaptation = (re.search(r"\b(?:would|switch|replace|add|use|change|introduce)\b", answer)
                       and re.search(r"\b(?:if|when|under|at scale|tenfold|10x)\b", answer)
@@ -189,39 +176,3 @@ def make_report(brief, turns, needs):
         summary.append("The interview ended before the first answer.")
     return deepcopy(dict(verdict=verdict, evidence=evidence, projects=projects, skills=skills,
                          summary=" ".join(summary), job_fit=fit, heuristics=heuristics))
-
-
-def rank_reports(job_description, reports):
-    needs = requirements(Path(job_description["path"]).read_text())
-    ordered = []
-    for entry in reports:
-        report = entry["report"]
-        verdict = report["verdict"]
-        if verdict != "Inconclusive" and not grounded(report["evidence"]):
-            verdict = "Inconclusive"
-
-        def level(item):
-            return (item["level"] or 0) if grounded(item["evidence"]) else 0
-
-        levels = {clean(f["requirement"]): level(f) for f in report["job_fit"]}
-        required = sum(levels.get(clean(n["quote"]), 0) for n in needs if not n["optional"])
-        preferred = sum(levels.get(clean(n["quote"]), 0) for n in needs if n["optional"])
-        skills = report["skills"]
-        key = ({"Author": 0, "Inconclusive": 1, "Not Author": 2}[verdict],
-               -required, -level(skills["ownership"]), -preferred,
-               -level(skills["understanding"]), -level(skills["design_reasoning"]))
-        reason = {"Author": "Ownership corroborated", "Not Author": "Reported non-authorship",
-                  "Inconclusive": "Ownership unresolved, ranked between confirmed and disclaimed ownership"}[verdict]
-        reason += f". Required levels total {required}, preferred {preferred}, ownership {level(skills['ownership']) or 'unassessed'}."
-        strongest_need = max(needs, key=lambda n: levels.get(clean(n["quote"]), 0), default=None)
-        if strongest_need and levels.get(clean(strongest_need["quote"]), 0):
-            topic = " ".join(strongest_need["quote"].partition(":")[0].split()).rstrip(".")
-            reason += f" {topic} reached level {levels[clean(strongest_need['quote'])]}."
-        ordered.append((key, entry["candidate"], reason))
-    ordered.sort()
-    ranking = []
-    for i, (key, candidate, reason) in enumerate(ordered):
-        if (i and ordered[i-1][0] == key) or (i+1 < len(ordered) and ordered[i+1][0] == key):
-            reason += " Equal evidence, ordered by candidate ID."
-        ranking.append(dict(candidate=candidate, reason=reason))
-    return {"ranking": ranking}
