@@ -1,0 +1,107 @@
+{
+  "load_seconds": 1.3514406499998586,
+  "modes": {
+    "baseline": {
+      "total": 56,
+      "correct": 26,
+      "wrong_verifications": 0,
+      "wrong_contradictions": 0,
+      "disagreements": 0,
+      "p95_ms": 0.08,
+      "max_ms": 0.69,
+      "misses": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45
+      ]
+    },
+    "rules": {
+      "total": 56,
+      "correct": 46,
+      "wrong_verifications": 0,
+      "wrong_contradictions": 0,
+      "disagreements": 0,
+      "p95_ms": 0.019,
+      "max_ms": 0.454,
+      "misses": [
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45
+      ]
+    },
+    "model": {
+      "total": 56,
+      "correct": 43,
+      "wrong_verifications": 0,
+      "wrong_contradictions": 0,
+      "disagreements": 0,
+      "p95_ms": 132.474,
+      "max_ms": 212.413,
+      "misses": [
+        6,
+        7,
+        9,
+        11,
+        14,
+        16,
+        17,
+        20,
+        22,
+        23,
+        36,
+        37,
+        45
+      ]
+    },
+    "hybrid": {
+      "total": 56,
+      "correct": 53,
+      "wrong_verifications": 0,
+      "wrong_contradictions": 0,
+      "disagreements": 0,
+      "p95_ms": 132.103,
+      "max_ms": 139.809,
+      "misses": [
+        36,
+        37,
+        45
+      ]
+    }
+  },
+  "peak_process_mib": 1355,
+  "gpu_used_mib_after_run": 1377
+}

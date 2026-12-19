@@ -1,0 +1,71 @@
+{
+  "load_seconds": 1.374236179000036,
+  "modes": {
+    "baseline": {
+      "total": 16,
+      "correct": 8,
+      "wrong_verifications": 0,
+      "wrong_contradictions": 0,
+      "disagreements": 0,
+      "p95_ms": 0.213,
+      "max_ms": 0.213,
+      "misses": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "rules": {
+      "total": 16,
+      "correct": 8,
+      "wrong_verifications": 0,
+      "wrong_contradictions": 0,
+      "disagreements": 0,
+      "p95_ms": 0.205,
+      "max_ms": 0.205,
+      "misses": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "model": {
+      "total": 16,
+      "correct": 14,
+      "wrong_verifications": 0,
+      "wrong_contradictions": 0,
+      "disagreements": 0,
+      "p95_ms": 475.801,
+      "max_ms": 475.801,
+      "misses": [
+        4,
+        6
+      ]
+    },
+    "hybrid": {
+      "total": 16,
+      "correct": 14,
+      "wrong_verifications": 0,
+      "wrong_contradictions": 0,
+      "disagreements": 0,
+      "p95_ms": 100.729,
+      "max_ms": 100.729,
+      "misses": [
+        4,
+        6
+      ]
+    }
+  },
+  "peak_process_mib": 1356,
+  "gpu_used_mib_after_run": 1377
+}

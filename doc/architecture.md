@@ -38,6 +38,8 @@ Use `0.5` for the smaller Qwen2.5 Instruct Q4_K_M weights. Revisions and checksu
 
 ### Local measurements
 
+See the [December baseline](benchmarks/127133a/README.md) for raw results, error counts and final comparison commands.
+
 On an RTX 3050 6 GB laptop in WSL, the original literal evaluator matched 26 of 56 synthetic development labels. Language rules matched 46. Adding Qwen2.5 0.5B to the rules matched 50 and adding 1.5B matched 53. The 1.5B hybrid matched 14 of 16 separate function descriptions, leaving two valid answers unclear. It made no incorrect verifications or contradictions on these sets. The development cases informed the rules and prompts. Neither set measures real interview accuracy or authorship.
 
 The 1.5B development run loaded in 1.35 seconds. Its hybrid pass took 132 ms at the 95th percentile after warmup. Peak process RSS was 1,355 MiB and the device reported 1,377 MiB in use after evaluation. These measurements do not predict T4 performance.
