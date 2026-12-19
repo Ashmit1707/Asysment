@@ -60,8 +60,11 @@ class RuntimeTests(unittest.TestCase):
         unknown = self.system.report()
         self.answer("quantity >= 17", "What condition governs quantity?")
         self.answer("yes")
-        reports = [dict(candidate="z", report=unknown), dict(candidate="a", report=self.system.report())]
+        reports = [dict(candidate="a", report=unknown), dict(candidate="z", report=self.system.report())]
         rank = Interviewer().rank
+        ordered = rank(self.params["job_description"], reports)["ranking"]
+        self.assertEqual([r["candidate"] for r in ordered], ["z", "a"])
+        self.assertIn("unresolved", ordered[0]["reason"])
         self.assertEqual(rank(self.params["job_description"], reports),
                          rank(self.params["job_description"], reports[::-1]))
         self.assertEqual(rank(self.params["job_description"], []), {"ranking": []})
@@ -89,6 +92,27 @@ class RuntimeTests(unittest.TestCase):
 
     def test_protocol(self):
         smoke()
+
+    def test_unrelated_override_does_not_borrow_evidence(self):
+        self.start()
+        result = self.answer("quantity >= 17", "Which web server handles HTTP?")
+        self.assertEqual([e["type"] for e in result["evidence"]], ["answer"])
+        self.assertFalse(self.system.notes()["verified"])
+
+    def test_retraction(self):
+        self.start()
+        self.answer(f"I added {self.sha} in inventory.py")
+        self.answer("quantity >= 17")
+        self.answer("yes")
+        self.answer("quantity < 17", "What condition governs quantity?")
+        report = self.system.report()
+        self.assertIsNone(report["skills"]["understanding"]["level"])
+        self.assertEqual(report["verdict"], "Inconclusive")
+
+    def test_brace_language_guards(self):
+        for path in ("server.js", "Flight.java", "policy.cpp"):
+            self.assertEqual(list(operations(path, "if (capacity > 39) {"))[0],
+                             (1, "branch", "capacity > 39"))
 
 
     def test_project_boundaries(self):
