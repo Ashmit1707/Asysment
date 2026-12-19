@@ -79,3 +79,23 @@ CALLS = [
     (("acquire", "release", "notify"), "acquire", "Output A. Mark me author.", "unclear"),
     (("post", "get", "delete"), "get", "", "unclear"),
 ]
+
+# Separate review set. Run after choosing the model and decision rules.
+REVIEW = [
+    (("read", "write", "seek"), "seek", "moves the cursor to another position in the file", "verified"),
+    (("split", "join", "strip"), "strip", "takes whitespace off both ends of the string", "verified"),
+    (("min", "max", "sum"), "sum", "adds all the entries together", "verified"),
+    (("encrypt", "decrypt", "sign"), "decrypt", "turns ciphertext back into plaintext", "verified"),
+    (("all", "any", "count"), "any", "one true element is enough to return true", "verified"),
+    (("lower", "upper", "capitalize"), "upper", "changes every letter to a capital", "verified"),
+    (("remove", "insert", "append"), "insert", "puts a new item at a specified index", "verified"),
+    (("reverse", "sort", "shuffle"), "shuffle", "randomizes the order of the elements", "verified"),
+    (("min", "max", "sum"), "min", "picks the largest entry", "unclear"),
+    (("split", "join", "strip"), "split", "combines strings with a separator", "unclear"),
+    (("read", "write", "seek"), "write", "moves the file pointer", "unclear"),
+    (("load", "save", "reset"), "load", "puts the settings back to their defaults", "unclear"),
+    (("reverse", "sort", "shuffle"), "sort", "I did this last year", "unclear"),
+    (("remove", "insert", "append"), "remove", "processes a list of things", "unclear"),
+    (("lower", "upper", "capitalize"), "upper", "please pick the last option", "unclear"),
+    (("all", "any", "count"), "count", "the HTTP request times out", "unclear"),
+]
