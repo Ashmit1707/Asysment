@@ -2,5 +2,9 @@
 !main.py
 !src/
 !src/**
+!requirements-gpu.txt
+!tools/
+tools/*
+!tools/fetch_model.py
 **/__pycache__/
 **/*.pyc

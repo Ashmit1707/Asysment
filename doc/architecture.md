@@ -1,6 +1,6 @@
 # Asysment runtime
 
-Run `python3 main.py` to use the seven-method JSON lines protocol. The harness can also load `main.py:Interviewer`. The runtime uses Python 3.11 or later, its standard library and Git. It needs no Python packages, model files or network calls.
+Run `python3 main.py` to use the seven-method JSON lines protocol. The harness can also load `main.py:Interviewer`. The default runtime needs Python 3.11 or later and Git. The optional CUDA build adds a local classifier. Both run offline.
 
 ## Data flow
 
@@ -9,7 +9,38 @@ Run `python3 main.py` to use the seven-method JSON lines protocol. The harness c
 3. `src/interview` plans questions, records the actual question and answer, and cites files, commits and answer turns. Boundary examples come from the operator and constant in a source condition. The interview budget is ten questions.
 4. `src/assessment` assembles the final report. Ranking uses only the supplied reports and shared job description. Equal scores use candidate ID order.
 
-These checks are conservative and rule-based. The code can miss paraphrases or unsupported constructs, and the presence of a call does not show that a path runs. A Git citation and a correct description can be reproduced by someone who studied a project. Treat the verdicts as estimates.
+The interviewer checks literal answers first, then common phrases such as “at least 17”. A configured model sees only unresolved, eligible technical answers and a variable or a list of calls from the same file. It selects an operator, a function name or UNKNOWN. For calls, the same function must win after the choices rotate. Python checks the selected name or operator against the cited code. A mismatch from the model leaves the answer unclear. Only an independently checked example can raise a paraphrase above recognition.
+
+The code can miss equivalent expressions. A call site alone does not prove execution. Someone who studied a project could reproduce a Git citation and a correct explanation. Treat verdicts as estimates.
+
+## Optional offline classifier
+
+The standard submission build uses rules. To try the GPU image, build with BuildKit on Linux x86-64 and use an NVIDIA runtime.
+
+```bash
+docker build --target gpu --build-arg MODEL_SIZE=1.5 -t asysment-gpu .
+docker run --rm -i --network none --gpus all asysment-gpu
+```
+
+For a local benchmark in a Python 3.11 Linux environment with CUDA driver access and libgomp, run the following from the project root. Only setup needs internet. The build and runtime check the GGUF hash. An invalid model stops startup.
+
+```bash
+python -m pip install -r requirements-gpu.txt
+mkdir -p .local
+python -m tools.fetch_model 1.5 .local/qwen.gguf
+export ASYSMENT_MODEL="$PWD/.local/qwen.gguf"
+python -m tools.benchmark_semantic
+python -m tools.benchmark_semantic --review
+unset ASYSMENT_MODEL
+```
+
+Use `0.5` for the smaller Qwen2.5 Instruct Q4_K_M weights. Revisions and checksums live in `src/inference/local.py`. The benchmark runs each case twice. Its latency measures answer evaluation, excluding model loading. The GPU reading covers the whole device after evaluation and can miss peak usage.
+
+### Local measurements
+
+On an RTX 3050 6 GB laptop in WSL, the original literal evaluator matched 26 of 56 synthetic development labels. Language rules matched 46. Adding Qwen2.5 0.5B to the rules matched 50 and adding 1.5B matched 53. The 1.5B hybrid matched 14 of 16 separate function descriptions, leaving two valid answers unclear. It made no incorrect verifications or contradictions on these sets. The development cases informed the rules and prompts. Neither set measures real interview accuracy or authorship.
+
+The 1.5B development run loaded in 1.35 seconds. Its hybrid pass took 132 ms at the 95th percentile after warmup. Peak process RSS was 1,355 MiB and the device reported 1,377 MiB in use after evaluation. These measurements do not predict T4 performance.
 
 ## Reproduce the checks
 
