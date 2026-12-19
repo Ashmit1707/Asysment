@@ -9,6 +9,12 @@ from pathlib import Path
 LIMIT = 10
 
 
+def disclaims_project(answer):
+    return bool(re.fullmatch(
+        r"i (?:did not|didn't) (?:write|build|work on|contribute to) (?:this|the|any of this) project[.!]?",
+        " ".join(answer.lower().split())))
+
+
 @dataclass(frozen=True)
 class Probe:
     project: str
@@ -254,9 +260,10 @@ def evaluate(probe, answer):
 class Conversation:
     def begin(self, projects, repos):
         self.history = commit_index(repos)
+        self.roots = {r["name"]: Path(r["path"]) for r in repos}
         self.probes = make_probes(projects)
         # A descending secondary column is not necessarily an event ID.
-        roots = {r["name"]: Path(r["path"]) for r in repos}
+        roots = self.roots
         for i, probe in enumerate(self.probes):
             if probe.topic == "SQL orders rows by two descending keys":
                 ref = probe.evidence[0]
@@ -296,6 +303,7 @@ class Conversation:
         self.pending = None
         turn = len(self.turns) + 1
         status, assessment = evaluate(probe, candidate_answer)
+        linked_change = False
         refs = [r for r in probe.evidence if r["type"] != "answer"]
         if probe.area == "ownership" and "independent technical" not in assessment:
             changes = self.history.get(probe.project, {})
@@ -311,6 +319,15 @@ class Conversation:
                 if paths:
                     status = "verified"
                     assessment = f"The cited revision touches {paths[0]}. Personal authorship remains open."
+                    # Touching the same file is weak evidence. Check whether the
+                    # precise cited line survives from that commit before scoring.
+                    root = self.roots[probe.project]
+                    line = next(r["start_line"] for r in refs if r.get("path") == paths[0])
+                    blame = subprocess.run(["git", "-c", f"safe.directory={root}", "blame", "--porcelain",
+                                            "-L", f"{line},{line}", "HEAD", "--", paths[0]],
+                                           cwd=root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                           timeout=30)
+                    linked_change = blame.returncode == 0 and blame.stdout.startswith((sha + " ").encode())
                 else:
                     assessment = "The revision exists. Ask which file and behavior changed."
                 break
@@ -323,7 +340,7 @@ class Conversation:
             refs.extend(r for r in previous["evidence"] if r["type"] == "answer" and r["turn"] == previous["turn"])
             assessment += f" This changes the explanation given on turn {previous['turn']}."
         self.turns.append(dict(turn=turn, probe=probe, answer=candidate_answer,
-                               status=status, assessment=assessment, evidence=refs))
+                               status=status, assessment=assessment, evidence=refs, linked_change=linked_change))
         if not probe.retry and turn < LIMIT:
             reserved = {(p.project, p.area) for p in self.remaining if not p.retry}
             if status == "verified" and probe.topic in EXAMPLES and LIMIT - turn > len(reserved):
@@ -336,6 +353,8 @@ class Conversation:
                            "job_fit": "What exact input and expected result would you put in the regression test?",
                            "understanding": "Which function and input demonstrate that behavior?"}
                 prompt = CHECKS[probe.topic][2] if probe.topic else clarify[probe.area]
+                if probe.area == "ownership" and disclaims_project(candidate_answer):
+                    prompt = "Do you mean you made no contribution to this project, or only that someone else owned this part?"
                 self.remaining.insert(0, replace(probe, retry=True,
                     question=f"{probe.project}: {prompt}",
                     reason="Resolve an open detail from the last answer.", evidence=tuple(refs)))

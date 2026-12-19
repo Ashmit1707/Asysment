@@ -115,6 +115,8 @@ class HarnessChecks(unittest.TestCase):
                     self.assertIsNone(system.suggest()["question"])
                     areas = {t["probe"].area for t in system.turns}
                     self.assertEqual(areas, {"ownership", "understanding", "job_fit", "design_reasoning"})
+                    report = call("report")
+                    self.assertEqual(report["verdict"], "Inconclusive")
                     errors, warnings = validate_transcript({"calls": calls}, Reference(tmp))
                     self.assertEqual((errors, warnings), ([], []))
                     logs[folder.name + "-" + mode] = [c for c in calls if c["method"] != "start"]

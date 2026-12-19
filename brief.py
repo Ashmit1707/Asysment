@@ -4,6 +4,7 @@ import re
 
 from interviewer import linked, requirements, resume_projects, scan
 from conversation import Conversation
+from assessment import make_report, rank_reports
 from preparation import LANGUAGES, test_count_checks
 
 
@@ -106,6 +107,13 @@ def prepare_project(repo, build, bullets, needs):
 
 
 class Interviewer(Conversation):
+    def report(self):
+        return make_report(self.brief, self.turns, self.requirements)
+
+    @staticmethod
+    def rank(job_description, reports):
+        return rank_reports(job_description, reports)
+
     def start(self, resume, repos, job_description, build_results, mode):
         self.mode = mode
         self.requirements = requirements(Path(job_description["path"]).read_text())
