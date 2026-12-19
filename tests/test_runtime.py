@@ -1,4 +1,6 @@
 from tempfile import TemporaryDirectory
+from pathlib import Path
+from unittest.mock import Mock
 import unittest
 
 from main import Interviewer
@@ -39,6 +41,33 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(report["verdict"], "Author")
                 self.assertEqual(report["skills"]["understanding"]["level"], 2)
                 self.assertEqual(report, self.system.report())
+
+    def test_paraphrase_needs_independent_example(self):
+        self.start()
+        self.answer(f"I added {self.sha} in inventory.py")
+        answer = "It runs when quantity is at least 17."
+        refs = self.answer(answer)["evidence"]
+        self.assertEqual(refs[-1]["quote"], answer)
+        self.assertEqual(self.system.report()["verdict"], "Inconclusive")
+        self.answer("yes")
+        self.assertEqual(self.system.report()["verdict"], "Author")
+
+    def test_call_options_come_from_cited_file(self):
+        self.start()
+        root = Path(self.params["repos"][0]["path"])
+        (root / "inventory.py").write_text("enqueue(job)\ndequeue()\n")
+        (root / "other.py").write_text("unrelated()\n")
+        brief = self.system.start(**self.params)
+        self.assertNotIn("operation_choices", brief["projects"][0])
+        self.system.model = Mock()
+        self.system.model.operation.return_value = "enqueue"
+        self.answer(f"I added {self.sha} in inventory.py")
+        answer = "adds a job to the queue"
+        refs = self.answer(answer)["evidence"]
+        self.system.model.operation.assert_called_once_with(("dequeue", "enqueue"), answer)
+        self.assertEqual(refs[0]["path"], "inventory.py")
+        self.assertEqual(refs[-1]["quote"], answer)
+        self.assertEqual(self.system.report()["verdict"], "Inconclusive")
 
     def test_unanswered_and_reset(self):
         self.start()

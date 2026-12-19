@@ -109,6 +109,14 @@ def prepare_project(repo, build, bullets, needs):
                  if hits else "No direct requirement match found. Ask about transferable skills.")
     project = dict(name=name, repo=name, build_status=build["status"], claims=claims,
                    overview=overview, relevance=relevance, statements=statements)
+    if "call" in chosen:
+        target, anchor = chosen["call"]
+        # Offer only names observed in the same file. Keep the target unmarked.
+        alternatives = sorted({value for kind, value, ref in leads
+                               if kind == "call" and ref["path"] == anchor["path"]
+                               and value != target and len(value) <= 64})
+        if len(target) <= 64:
+            project["operation_choices"] = sorted([target, *alternatives[:6]])
     project["requirement_matches"] = {"required": sum(not optional for _, optional in hits),
                                       "preferred": sum(optional for _, optional in hits)}
     return project

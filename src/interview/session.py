@@ -7,15 +7,20 @@ import subprocess
 from src.ingestion.repository import commit_index
 from src.interview.questions import Probe, make_probes, override, boundary
 from src.interview.evaluation import evaluate, disclaims_project
+from src.interview.semantic import interpret
+from src.inference.local import configured
 
 LIMIT = 10
 
 
 class Conversation:
     def begin(self, projects, repos):
+        self.model = configured()
         self.history = commit_index(repos)
         self.roots = {r["name"]: Path(r["path"]) for r in repos}
         self.probes = make_probes(projects)
+        for project in projects:
+            project.pop("operation_choices", None)
         self.remaining = self.probes.copy()
         self.turns = []
         self.pending = None
@@ -48,6 +53,11 @@ class Conversation:
         self.pending = None
         turn = len(self.turns) + 1
         status, assessment = evaluate(probe, candidate_answer)
+        semantic = None
+        if status == "unclear":
+            semantic = interpret(probe, candidate_answer, self.model)
+            if semantic:
+                status, assessment = semantic
         linked_change = False
         refs = [r for r in probe.evidence if r["type"] != "answer"]
         if probe.area == "ownership" and "independent technical" not in assessment:
@@ -85,7 +95,8 @@ class Conversation:
             refs.extend(r for r in previous["evidence"] if r["type"] == "answer" and r["turn"] == previous["turn"])
             assessment += f" This changes the explanation given on turn {previous['turn']}."
         self.turns.append(dict(turn=turn, probe=probe, answer=candidate_answer,
-                               status=status, assessment=assessment, evidence=refs, linked_change=linked_change))
+                               status=status, assessment=assessment, evidence=refs, linked_change=linked_change,
+                               interpreted=bool(semantic)))
         if not probe.retry and turn < LIMIT:
             reserved = {(p.project, p.area) for p in self.remaining if not p.retry}
             if status == "verified" and boundary(probe.topic) and LIMIT - turn > len(reserved):

@@ -76,7 +76,8 @@ def project_result(project, turns):
                             e["turn"] for e in refs if e["type"] == "answer")), None)
         # A correct term establishes recognition. A worked result or a concrete
         # explanation is needed before crediting the mechanism.
-        explanation = any(re.search(r"\b(?:because|so|then|using|by|therefore|which|when)\b", clean(e["quote"]))
+        interpreted = any(t.get("interpreted") and t["evidence"] == refs for t in turns)
+        explanation = not interpreted and any(re.search(r"\b(?:because|so|then|using|by|therefore|which|when)\b", clean(e["quote"]))
                           for e in refs if e["type"] == "answer" and e["turn"] == max(
                               r["turn"] for r in refs if r["type"] == "answer"))
         demonstrated.append(score(2 if example or explanation else 1,

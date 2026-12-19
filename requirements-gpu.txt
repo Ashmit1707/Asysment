@@ -1,0 +1,9 @@
+# Linux x86_64, CPython 3.11, CUDA 12.4
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.16-cu124/llama_cpp_python-0.3.16-cp311-cp311-linux_x86_64.whl#sha256=a455263e7608a51c26079e82fe524f9b7f1f73ee9fc563221a297de8da2a8c51
+numpy==2.2.6
+typing-extensions==4.15.0
+diskcache==5.6.3
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+nvidia-cublas-cu12==12.4.5.8
+nvidia-cuda-runtime-cu12==12.4.127

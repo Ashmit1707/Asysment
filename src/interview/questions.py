@@ -13,6 +13,7 @@ class Probe:
     topic: str = ""
     retry: bool = False
     example: bool = False
+    choices: tuple = ()
 
     def public(self):
         return dict(project=self.project, area=self.area, question=self.question,
@@ -71,7 +72,7 @@ def make_probes(projects):
             question = prompt(topic)
             (extra if i else technical).append(Probe(name, "understanding",
                 f"{name} ({' '.join(ref['path'].split())}): line {ref['start_line']}: {question}", "Check the explanation against the implementation.",
-                (ref,), topic))
+                (ref,), topic, choices=tuple(project.get("operation_choices", ())) if topic.startswith("call ") else ()))
         if not topics:
             technical.append(Probe(name, "understanding", f"In {name}, what input reaches {location} and what comes out?",
                                     "Trace the actual data flow.", (anchor,)))
