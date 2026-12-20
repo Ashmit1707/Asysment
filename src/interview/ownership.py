@@ -14,6 +14,7 @@ def missing_artifacts(root, answer):
     text = answer.casefold()
     if len(text) > 1500:
         return []
+    text = re.sub(r"\bwithout (?:any )?(?:help|assistance|support)\b", "", text)
     text = " ".join(part for part in re.split(r"(?<=[.!?])\s+|\n", text)
                     if not re.search(r"\b(?:not|never|without|no|didn't|ignore|prompt)\b", part))
     technologies = re.findall(r"\b(?:sqlite|postgresql|mysql|redis|mongodb|kafka|docker|react|django|flask)\b", text)
@@ -84,10 +85,27 @@ def line_revision(root, ref):
         return blame.stdout.partition(b" ")[0].decode("ascii", "replace")
 
 
+def personal_claim(answer):
+    """A location match cannot turn a quotation or a hypothetical into a claim."""
+    if len(answer) > 1500:
+        return False
+    text = " ".join(answer.casefold().replace("’", "'").split())
+    if re.search(r"\b(?:(?:never|not|didn't) (?:say|claim|mean|write|change|add|build|implement)|"
+                 r"take (?:that|it) back|retract|withdraw|wasn't mine|not (?:mine|my work)|"
+                 r"(?:copied|borrowed|took) (?:that |the |this )?(?:hash|sha|revision|commit) from "
+                 r"(?:someone|somebody|another|my teammate))\b", text):
+        return False
+    # Uncertainty about the hash need not imply uncertainty about the work.
+    text = re.sub(r"\b(?:forget|forgot|(?:can['’]?t|don['’]?t) (?:exactly )?(?:recall|remember)) "
+                  r"(?:the )?(?:commit|hash|revision)\b", "", text)
+    return bool(CLAIM.search(text) and not UNCERTAIN.search(text)
+                and not re.search(r"""\b(?:if|suppose|imagine|said|says|claimed|quoted)\s+['"“‘]?i\b|['"“‘]i\b""", text))
+
+
 def check_change(root, project, changes, refs, answer):
     """Return evidence for a location, never a judgment about who wrote it."""
-    if len(answer) > 1500 or re.search(r"\b(?:never|not|didn't|didn’t) (?:say|claim|mean|write|change|add|build|implement)\b", answer, re.I):
-        return "unclear", "Clarify which change you personally made.", None
+    if not personal_claim(answer):
+        return None
     files = [r for r in refs if r["type"] == "code" and r["path"] in answer]
     supplied = re.findall(r"\b[0-9a-fA-F]{7,40}\b", answer)
     if supplied:
@@ -101,11 +119,6 @@ def check_change(root, project, changes, refs, answer):
             return "unclear", "The revision exists. Identify the file and behavior changed.", None
         return ("verified", f"The revision touches {ref['path']}. Personal authorship remains open.",
                 "revision" if line_revision(root, ref) == sha else None)
-    # Uncertainty about the hash need not imply uncertainty about the work.
-    claim = re.sub(r"\b(?:forget|forgot|(?:can['’]?t|don['’]?t) (?:exactly )?(?:recall|remember)) "
-                   r"(?:the )?(?:commit|hash|revision)\b", "", answer.casefold())
-    if not CLAIM.search(answer) or UNCERTAIN.search(claim):
-        return None
     for ref in files:
         if not enclosing_function(root, ref, answer):
             continue

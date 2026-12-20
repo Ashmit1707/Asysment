@@ -3,7 +3,6 @@ import re
 from pathlib import Path
 
 from src.interview.evaluation import disclaims_project
-from src.interview.ownership import CLAIM
 
 
 def unique(*lists):
@@ -32,6 +31,10 @@ def clean(text):
     return " ".join(text.lower().split())
 
 
+def comparison_values(answer):
+    return re.findall(r"\b\d+(?:\.\d+)?\s*(?:%|ms\b|seconds?\b|[kmg]b\b|requests?\b)", answer)
+
+
 def design_level(turn, mechanisms):
     """Require an explained cost and benefit tied to the actual source location."""
     answer = clean(turn["answer"])
@@ -39,7 +42,7 @@ def design_level(turn, mechanisms):
     if not mechanisms or not grounded(turn["evidence"]) or "independent technical" in turn["assessment"]:
         return plan
     if not re.search(r"\b(?:memory|time|latency|runtime|storage|space|throughput|cpu|disk|"
-                     r"complexity|accuracy|cost|speed|consistency|requests?|reads?|writes?)\b", answer):
+                     r"complexity|accuracy|cost|speed|consistency|flexibility|requests?|reads?|writes?)\b", answer):
         return plan
     for topic, refs in mechanisms.items():
         if not any(ref in turn["probe"].evidence for ref in refs if ref["type"] == "code"):
@@ -48,14 +51,21 @@ def design_level(turn, mechanisms):
         if not any(re.search(rf"\b{re.escape(name).replace('_', '[_ ]')}\b", answer)
                    for name in names if name not in ("not", "by", "from", "of", "at", "capped", "floored")):
             continue
-        if not (re.search(r"\b(?:because|since|allows?|prevents?|avoids?|reduces?)\b", answer)
-                and re.search(r"\b(?:but|however|instead|trade.?off|costs?|at the expense)\b", answer)):
+        benefit = re.search(r"\b(?:allows?|prevents?|avoids?|reduces?|saves?|limits?|improves?|keeps?|"
+                            r"simplifies|simplify|eliminates?|protects?)\s+(?!(?:because|but|if|when)\b)\w+", answer)
+        cost = re.search(r"\b(?:but|however|trade.?off|at the expense)\b[^.!?]*?\b"
+                         r"(?:costs?|adds?|increases?|requires?|uses?|loses?|slows?|consumes?|risks?|more|less)"
+                         r"\s+(?!(?:because|but|if|when)\b)\w+", answer)
+        if not (benefit and cost):
             continue
-        adaptation = (re.search(r"\b(?:switch|replace|add|use|change|introduce|implement)\b", answer)
+        units = [re.sub(r"[\d.\s]", "", v).replace("seconds", "second").replace("requests", "request")
+                 for v in comparison_values(answer)]
+        adaptation = (re.search(r"\b(?:switch|replace|add|use|change|introduce|implement|batch|stream|"
+                                r"cache|format|defer|split|buffer|parallelize)\s+\w+", answer)
                       and re.search(r"\b(?:if|when|under|at scale|tenfold|10x)\b", answer)
                       and re.search(r"\b(?:tested|measured|compared|benchmarked|validated|observed)\b", answer)
                       and re.search(r"\b(?:versus|vs|baseline|before|after|improved|reduced|faster|slower)\b", answer)
-                      and re.search(r"\b\d+(?:\.\d+)?\s*(?:%|ms\b|seconds?\b|[kmg]b\b|requests?\b)", answer))
+                      and ("%" in units or len(set(units)) < len(units)))
         return score(4 if adaptation else 3, unique(refs, turn["evidence"]))
     return plan
 
@@ -65,8 +75,7 @@ def project_result(project, turns):
     # A single ambiguous denial, missing commit or failed question cannot disprove credit.
     denials = [t for t in ownership if disclaims_project(t["answer"])]
     gaps = list(dict.fromkeys(g for t in ownership for g in t.get("gaps", [])))
-    changes = [t for t in ownership if t["status"] == "verified" and not t.get("gaps")
-               and CLAIM.search(clean(t["answer"]))]
+    changes = [t for t in ownership if t["status"] == "verified" and not t.get("gaps")]
     mechanisms = {}
     conflicts = set()
     for turn in turns:
@@ -134,6 +143,18 @@ def make_report(brief, turns, needs):
         local = [t for t in turns if t["probe"].project == " ".join(p["name"].split())]
         verdict, skills, demonstrated = project_result(p, local)
         projects.append(verdict)
+        for t in local:
+            if t["probe"].area == "design_reasoning":
+                values = comparison_values(clean(t["answer"]))
+                if values:
+                    awarded = any(e["type"] == "answer" and e["turn"] == t["turn"]
+                                  for e in skills["design_reasoning"]["evidence"])
+                    heuristics.append(dict(name=f"Design comparison on turn {t['turn']}",
+                        raw_value=", ".join(values), threshold="Two values in one unit or a percentage change.",
+                        verdict="Adaptation supported." if awarded and skills["design_reasoning"]["level"] == 4
+                                else "No level 4 credit from this answer.",
+                        source="Local evidence rule for a measured comparison under changed constraints. "
+                               "The candidate's figures are self-reported."))
         for area, item in skills.items():
             by_area.setdefault(area, []).append(item)
         for s in demonstrated + [skills["design_reasoning"]]:

@@ -1,0 +1,25 @@
+guard,profile,expected,verdict,contradictions,design
+stock >= 23,maintainer,Author,Author,0,3
+stock >= 23,attributed,Inconclusive,Inconclusive,0,3
+stock >= 23,observer,Inconclusive,Inconclusive,0,3
+stock >= 23,conflict,Inconclusive,Inconclusive,1,
+depth < 31,maintainer,Author,Author,0,3
+depth < 31,attributed,Inconclusive,Inconclusive,0,3
+depth < 31,observer,Inconclusive,Inconclusive,0,3
+depth < 31,conflict,Inconclusive,Inconclusive,1,
+quota > 77,maintainer,Author,Author,0,3
+quota > 77,attributed,Inconclusive,Inconclusive,0,3
+quota > 77,observer,Inconclusive,Inconclusive,0,3
+quota > 77,conflict,Inconclusive,Inconclusive,1,
+balance <= 85,maintainer,Author,Author,0,3
+balance <= 85,attributed,Inconclusive,Inconclusive,0,3
+balance <= 85,observer,Inconclusive,Inconclusive,0,3
+balance <= 85,conflict,Inconclusive,Inconclusive,1,
+remaining == 41,maintainer,Author,Author,0,3
+remaining == 41,attributed,Inconclusive,Inconclusive,0,3
+remaining == 41,observer,Inconclusive,Inconclusive,0,3
+remaining == 41,conflict,Inconclusive,Inconclusive,1,
+attempts != 63,maintainer,Author,Author,0,3
+attempts != 63,attributed,Inconclusive,Inconclusive,0,3
+attempts != 63,observer,Inconclusive,Inconclusive,0,3
+attempts != 63,conflict,Inconclusive,Inconclusive,1,

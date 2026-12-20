@@ -58,7 +58,7 @@ def answer(profile, suggestion):
     return f"In {path} given a test input I expect that {example}."
 
 
-def interview(params, tmp, profile):
+def interview(params, tmp, profile, respond=answer):
     system, calls = Interviewer(), []
 
     def call(method, **args):
@@ -69,7 +69,7 @@ def interview(params, tmp, profile):
     call("start", **params)
     while (s := call("suggest"))["question"]:
         call("asked", question=s["question"])
-        call("record", candidate_answer=answer(profile, s))
+        call("record", candidate_answer=respond(profile, s))
     notes = call("notes")
     report = call("report")
     errors, warnings = validate_transcript({"calls": calls}, Reference(tmp))

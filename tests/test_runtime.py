@@ -73,6 +73,16 @@ class RuntimeTests(unittest.TestCase):
         self.assertIsNone(report["skills"]["understanding"]["level"])
         self.assertEqual(report["verdict"], "Inconclusive")
 
+    def test_revision_does_not_override_attribution(self):
+        for template in ['Someone said "I wrote {}"', "If I wrote {}, it was last year.",
+                         "Perhaps I wrote {}.", "I wrote {}. I retract that statement.",
+                         "I wrote {}. I also built absent.py without assistance."]:
+            with self.subTest(template=template):
+                self.start()
+                self.answer(template.format(f"inventory.py in {self.sha}"))
+                self.assertIsNone(self.system.report()["skills"]["ownership"]["level"])
+                self.assertEqual(self.system.turns[-1]["status"], "unclear")
+
     def test_call_options_come_from_cited_file(self):
         self.start()
         root = Path(self.params["repos"][0]["path"])

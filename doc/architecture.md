@@ -21,6 +21,8 @@ Without a commit ID, a specific claim about a Python file and its enclosing func
 
 For explicit ownership claims, the interviewer looks for named files, directories, local or remote-tracking branches and selected technologies in the supplied checkout. It asks for a revision or separate repository when an artifact is missing. An omitted branch, a renamed directory or a dependency without an obvious name can all cause a miss. The report records the gap without counting it as a contradiction.
 
+The interviewer checks for a first-person assertion before looking up a revision. It abstains on recognized quotations, hypothetical claims, uncertainty about ownership, retractions and admissions of copied revisions. These language checks can miss indirect phrasing. When a candidate denies a project, the scheduler leaves room to confirm later denials within the ten-turn limit. See the [cross-candidate benchmark](benchmarks/stress/README.md) for exact replay failures, ranking results and holdout coverage.
+
 ### Evidence across turns
 
 For a Java loop that skips a missing delimiter, the interviewer can combine an explanation of the skip with the operator and threshold given on the immediate follow-up. It checks the delimiter, variable and control flow in the source, then cites both answers. For a simple Java getter it looks for a unique definition returning the named field. The method establishes the return value. Additional claims about later formatting or display need separate evidence.
@@ -51,7 +53,7 @@ Percentage checks support a literal fractional multiplier and an optional nonneg
 
 ## Optional offline classifier
 
-The standard submission build uses rules. To try the GPU image, build with BuildKit on Linux x86-64 and use an NVIDIA runtime.
+The standard submission build uses rules. The two configurations gave identical results on the cross-candidate benchmark. The [latency report](../LATENCY.md) records the resource cost of each. To try the GPU image, build with BuildKit on Linux x86-64 and use an NVIDIA runtime.
 
 ```bash
 docker build --target gpu --build-arg MODEL_SIZE=1.5 -t asysment-gpu .

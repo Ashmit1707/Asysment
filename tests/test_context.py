@@ -140,3 +140,18 @@ class ContextTests(unittest.TestCase):
         self.answer("I would cache quantity under load because it saves time but costs memory. I would test it.",
                     "Why this quantity threshold?")
         self.assertEqual(self.level("design_reasoning"), 3)
+
+    def test_design_requires_a_tradeoff_and_comparable_measurements(self):
+        self.start()
+        self.answer("quantity >= 17", "What condition governs quantity?")
+        self.answer("yes")
+        self.answer("quantity saves because CPU but latency use if measured versus 5 ms.",
+                    "Why this quantity threshold?")
+        self.assertIsNone(self.level("design_reasoning"))
+        rationale = ("Batching quantity saves time but adds memory overhead. "
+                     "Under load I would use smaller chunks. I measured 7 ms versus ")
+        self.answer(rationale + "10 MB.", "Why this quantity threshold?")
+        self.assertEqual(self.level("design_reasoning"), 3)
+        self.answer(rationale + "20 ms.", "Why this quantity threshold?")
+        self.assertEqual(self.level("design_reasoning"), 4)
+        self.assertEqual(self.system.report()["heuristics"][-2]["raw_value"], "7 ms, 20 ms")

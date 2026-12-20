@@ -125,6 +125,12 @@ class Conversation:
             reserved = {(p.project, p.area) for p in self.remaining if not p.retry}
             # A missing artifact can use a repeat topic's slot, while preserving unseen project areas.
             unseen = reserved - {(t["probe"].project, t["probe"].area) for t in self.turns}
+            # If one project was disclaimed, leave room to confirm denials on later projects.
+            confirming = probe.area == "ownership" and disclaims_project(candidate_answer)
+            if confirming:
+                reserved = unseen
+            elif any(t["probe"].area == "ownership" and disclaims_project(t["answer"]) for t in self.turns):
+                reserved.update((project, "confirmation") for project, area in unseen if area == "ownership")
             if gaps and LIMIT - turn > len(unseen):
                 detail = ", ".join(gaps[:3])
                 self.remaining.insert(0, replace(probe, retry=True, evidence=tuple(refs),
