@@ -1,0 +1,49 @@
+topic,answer,expected,before_rules,before_hybrid,after_rules,after_hybrid,final_rules,final_hybrid
+branch tickets >= 31,Over 30,verified,unclear,unclear,verified,verified,verified,verified
+branch tickets >= 31,Over 31,contradicted,contradicted,contradicted,contradicted,contradicted,contradicted,contradicted
+branch tickets >= 31,I guess tickets >= 31,unclear,verified,verified,unclear,unclear,unclear,unclear
+branch count < 16,15 or less,verified,unclear,unclear,verified,verified,verified,verified
+branch count < 16,At most 16,contradicted,contradicted,contradicted,contradicted,contradicted,contradicted,contradicted
+branch count < 16,The price is below 16,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+branch level == 8,Exactly eight,verified,unclear,unclear,verified,verified,verified,verified
+branch level == 8,Exactly nine,contradicted,unclear,unclear,contradicted,contradicted,contradicted,contradicted
+branch level == 8,The row number equals 8,unclear,verified,verified,unclear,unclear,unclear,unclear
+branch jobs != 5,Anything but five,verified,unclear,unclear,verified,verified,verified,verified
+branch jobs != 5,Exactly five,contradicted,unclear,unclear,contradicted,contradicted,contradicted,contradicted
+branch jobs != 5,Possibly jobs != 5,unclear,verified,verified,unclear,unclear,unclear,unclear
+branch depth > 21,At least 22,verified,unclear,unclear,verified,verified,verified,verified
+branch depth > 21,At least 21,contradicted,contradicted,contradicted,contradicted,contradicted,contradicted,contradicted
+branch depth > 21,Above 21 percent,unclear,verified,verified,unclear,unclear,unclear,unclear
+branch seats <= 14,Under 15,verified,unclear,unclear,verified,verified,verified,verified
+branch seats <= 14,Under 14,contradicted,contradicted,contradicted,contradicted,contradicted,contradicted,contradicted
+branch seats <= 14,"Under 14, if I recall correctly",unclear,contradicted,contradicted,unclear,unclear,unclear,unclear
+branch attempts >= 4,Four or more,verified,unclear,unclear,verified,verified,verified,verified
+branch attempts >= 4,More than four,contradicted,unclear,unclear,contradicted,contradicted,contradicted,contradicted
+branch attempts >= 4,At least four or five,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+branch length == 12,Exactly twelve,verified,unclear,unclear,verified,verified,verified,verified
+branch length == 12,Exactly 13,contradicted,contradicted,contradicted,contradicted,contradicted,contradicted,contradicted
+branch length == 12,Exactly 12.5,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+call send_message,Forwards the message to a colleague,verified,unclear,unclear,unclear,verified,unclear,verified
+call send_message,Prints the message on screen,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+call send_message,Probably send_message,unclear,verified,verified,unclear,unclear,unclear,unclear
+call sendReminder,Pushes a reminder to my phone,verified,unclear,unclear,unclear,verified,unclear,verified
+call sendReminder,Displays the reminder locally,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+call sendReminder,Could be sendReminder,unclear,verified,verified,unclear,unclear,unclear,unclear
+call trim_whitespace,Removes spaces from both ends,verified,unclear,verified,unclear,verified,unclear,verified
+call trim_whitespace,Only strips spaces between words,unclear,unclear,verified,unclear,unclear,unclear,unclear
+call trim_whitespace,It changes something,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+call sort_descending,Puts the largest values first,verified,unclear,verified,unclear,verified,verified,verified
+call sort_descending,Orders from smallest to largest,unclear,unclear,verified,unclear,verified,unclear,unclear
+call sort_descending,I think it calls sort_descending,unclear,verified,verified,unclear,unclear,unclear,unclear
+call archive_logs,Archives the log files,verified,unclear,verified,unclear,verified,unclear,verified
+call archive_logs,Permanently deletes log files,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+call archive_logs,archive_logs or delete_logs,unclear,verified,verified,unclear,unclear,unclear,unclear
+call open_connection,Establishes a new connection,verified,unclear,verified,unclear,verified,unclear,verified
+call open_connection,Terminates an existing connection,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+call open_connection,I am unsure about open_connection,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+call load_config,Reads settings from disk,verified,unclear,verified,unclear,verified,unclear,verified
+call load_config,Writes configuration to storage,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+call load_config,I don't remember whether it calls load_config,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+call resize_image,Changes the dimensions of the image,verified,unclear,verified,unclear,verified,unclear,verified
+call resize_image,Turns the picture upside down,unclear,unclear,unclear,unclear,unclear,unclear,unclear
+call resize_image,My guess is resize_image,unclear,verified,verified,unclear,unclear,unclear,unclear

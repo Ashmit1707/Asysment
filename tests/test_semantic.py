@@ -5,7 +5,8 @@ from tempfile import NamedTemporaryFile
 from unittest.mock import Mock, patch
 
 from src.inference.local import LocalClassifier, load
-from src.interview.questions import Probe
+from src.interview.evaluation import evaluate
+from src.interview.questions import Probe, prompt
 from src.interview.semantic import interpret
 from tests.semantic_cases import DEV
 from tools.benchmark_semantic import run
@@ -18,6 +19,38 @@ class SemanticTests(unittest.TestCase):
         cases = [("branch " + g, (), a, y) for g, a, y in DEV]
         for row in run(cases, "rules", None):
             self.assertEqual(row["expected"], row["actual"], row)
+
+    def test_integer_equivalence_needs_integer_scope(self):
+        for condition, literal, prose in [
+            (">= 8", "size > 7", "above seven"),
+            ("<= 8", "size < 9", "less than nine"),
+            ("> 8", "size >= 9", "nine or more"),
+            ("< 8", "size <= 7", "at most seven"),
+        ]:
+            custom = replace(self.guard, topic="branch size " + condition)
+            scoped = replace(custom, question=prompt(custom.topic))
+            self.assertEqual(evaluate(custom, literal)[0], "unclear")
+            self.assertEqual(interpret(custom, prose)[0], "unclear")
+            self.assertEqual(evaluate(scoped, literal)[0], "verified")
+            self.assertEqual(interpret(scoped, prose)[0], "verified")
+        self.assertEqual(evaluate(self.guard, "size > 8")[0], "contradicted")
+
+    def test_uncertainty_precedes_literal_and_model_matches(self):
+        model = Mock()
+        probe = replace(self.guard, topic="call read_file", choices=("read_file", "write_file"))
+        model.operation.return_value = "read_file"
+        for answer in ("might be read_file", "read_file or write_file", "guessing read_file",
+                       "I can’t recall if it uses read_file"):
+            self.assertEqual(evaluate(probe, answer)[0], "unclear")
+            self.assertIsNone(interpret(probe, answer, model))
+        self.assertFalse(model.mock_calls)
+
+    def test_numeric_context(self):
+        for answer in ("the cache holds at least eight entries", "at least eight percent",
+                       "eight or nine", "maybe size >= 8", "size >= 8.7", "at least eighty eight"):
+            self.assertEqual(evaluate(self.guard, answer)[0], "unclear")
+            self.assertIsNone(interpret(self.guard, answer), answer)
+        self.assertEqual(interpret(self.guard, "at least eight")[0], "verified")
 
     def test_ambiguous_or_unsafe(self):
         model = Mock()
@@ -60,9 +93,23 @@ class SemanticTests(unittest.TestCase):
         for name in ("send_receipt", "sendInvoice"):
             probe = replace(self.guard, topic="call " + name, choices=("cancel_order", name))
             model.operation.return_value = name
-            for text in ("we show a reciept for the given order", "It displays the invoice"):
+            for text in ("we show a reciept for the given order", "It displays the invoice",
+                         "It shows the email address"):
                 self.assertIsNone(interpret(probe, text, model))
             self.assertEqual(interpret(probe, "It emails the customer a copy", model)[0], "verified")
+            self.assertEqual(interpret(probe, "Forwards a copy to the buyer", model)[0], "verified")
+
+    def test_sort_direction_overrides_model_guess(self):
+        for name, right, wrong in (
+                ("sortDescending", "Sort highest to lowest", "Order from low to high"),
+                ("sort_ascending", "Put the lowest items first", "Place larger values before smaller ones")):
+            probe = replace(self.guard, topic="call " + name, choices=("shuffle", name))
+            model = Mock()
+            model.operation.return_value = name
+            self.assertEqual(interpret(probe, right)[0], "verified")
+            for answer in (wrong, right + " then " + wrong, "It sorts things"):
+                self.assertIsNone(interpret(probe, answer, model))
+            self.assertFalse(model.mock_calls)
 
     def test_bad_weights_stop_before_loading(self):
         with NamedTemporaryFile() as file:

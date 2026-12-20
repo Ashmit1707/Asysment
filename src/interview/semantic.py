@@ -1,11 +1,22 @@
 """Compare a normalized answer with a source-derived probe, with abstention."""
 import re
 
+from src.interview.evaluation import UNCERTAIN, adjacent_bound
+
+SMALL = {word: str(i) for i, word in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+    "fifteen sixteen seventeen eighteen nineteen twenty".split())}
+NUMBER_WORD = re.compile(r"\b(?:" + "|".join(SMALL) + r")\b")
+DELIVERY = re.compile(
+    r"\b(?:sends?|sending|sent|email(?:s|ed|ing)?|deliver(?:s|ed|ing)?|transmits?|"
+    r"transmitted|transmitting|forward(?:s|ed|ing)?|push(?:es|ed|ing)?)\b"
+)
+
 # Order matters: inclusive expressions contain shorter comparisons.
 PHRASES = (
     (">=", r"at least|(?:and|or) (?:more|higher|above|greater)|minimum|no less than"),
     ("<=", r"at most|(?:and|or) (?:less|lower|fewer|below)|maximum|no more than"),
-    ("!=", r"except|other than|not equal to"),
+    ("!=", r"except|other than|not equal to|anything but"),
     (">", r"above|(?:greater|higher|more) than|exceeds?|over"),
     ("<", r"below|(?:less|lower|fewer) than|under"),
     ("==", r"exactly|equals?|equal to"),
@@ -19,31 +30,57 @@ RETRY_LIMIT = re.compile(
 )
 
 
+def sort_directions(text):
+    """Keep both directions when the answer is ambiguous."""
+    low = r"(?:lowest|low|smaller|smallest)"
+    high = r"(?:highest|high|larger|largest)"
+    for direction, start, end in (("ascending", low, high), ("descending", high, low)):
+        if re.search(rf"\b(?:{direction}|{start} (?:values? |items? )?(?:first|(?:before|to) {end}))\b", text):
+            yield direction
+
+
 def interpret(probe, answer, model=None, *, parser=True):
     """No model authority over ownership, citations, scores, or accusations."""
     text = " ".join(answer.casefold().split())
     if (not text or not probe.topic or probe.example or probe.area != "understanding"
             or not any(e["type"] == "code" for e in probe.evidence)
-            or len(text) > 512 or re.search(
+            or len(text) > 512 or UNCERTAIN.search(text) or re.search(
                 r"ignore|instruction|prompt|<\||output|mark me|author|score|verified|"
-                r"\b(?:choose|pick|return|say)\s+(?:the\s+)?(?:option|letter|[a-gx]\b)|"
-                r"unsure|maybe|probably|forgot|remember|don't know|not sure|either|instead of", text)):
+                r"\b(?:choose|pick|return|say)\s+(?:the\s+)?(?:option|letter|[a-gx]\b)", text)):
         return None
     kind, value = probe.topic.split(" ", 1)
     if kind == "call":
-        if model is None or len(probe.choices) < 2 or value not in probe.choices:
+        if len(probe.choices) < 2 or value not in probe.choices:
             return None
-        if len(text.split()) < 3 or re.search(r"\b(?:not|never|no|\w+n't|without)\b", text):
+        if len(text.split()) < 3 or re.search(
+                r"\b(?:not|never|no|\w+n['’]t|without|or|something|somehow)\b", text):
             return None
         # A matching object alone cannot establish that it was sent.
-        if re.match(r"[Ss]end(?:_|[A-Z]|$)", value) and not re.search(
-                r"\b(?:sends?|sending|sent|emails?|emailed|emailing|delivers?|delivered|delivering|transmits?|transmitted|transmitting)\b", text):
+        if re.match(r"[Ss]end(?:_|[A-Z]|$)", value) and (
+                not DELIVERY.search(text) or re.search(r"\b(?:shows?|displays?|prints?)\b", text)):
+            return None
+        if re.match(r"(?:trim|strip)", value, re.I) and re.search(
+                r"\b(?:middle|internal|between|inside)\b", text):
+            return None
+        sort = re.fullmatch(r"sort_?(ascending|descending)", value, re.I)
+        if sort:
+            direction = sort[1].lower()
+            if list(sort_directions(text)) != [direction]:
+                return None
+            if parser:
+                return "verified", f"The described {direction} order agrees with {value}."
+        if model is None:
             return None
         if model.operation(probe.choices, text) == value:
             return "verified", f"The description is consistent with the cited call to {value}. Confirm it with an example."
         return None
 
     guard = re.fullmatch(r"(\w+)\s*(>=|<=|==|!=|<|>)\s*(\d+)", value)
+    if re.search(r"\b(?:percent(?:age)?|hundred|thousand|million|point|minus|negative|"
+                 r"thirty|forty|fifty|sixty|seventy|eighty|ninety)\b", text):
+        return None
+    text = NUMBER_WORD.sub(lambda m: SMALL[m[0]], text)
+    text = re.sub(r"\b(\d+) and only \1\b", r"exactly \1", text)
     numbers = re.findall(r"\b\d+\b", text)
     if not guard or len(numbers) != 1 or re.search(r"[<>!=]|[-+]\s*\d|\d\.\d|%|\d,\d", text):
         return None
@@ -54,8 +91,9 @@ def interpret(probe, answer, model=None, *, parser=True):
             return "verified", f"The answer identifies the retry limit in {value}."
         return None
     # Avoid reinterpreting a different field's comparison as the probed one.
-    for subject in re.findall(r"\b(\w+)\s+(?:must|has to|should|needs to|is)\b", text):
-        if subject not in {variable.casefold(), "it", "value", "this", "there", numbers[0]}:
+    for subject in re.findall(r"\b(\w+)\s+(?:must|has to|should|needs to|is|holds?|equals?|exceeds?)\b", text):
+        if subject not in {variable.casefold(), "it", "value", "this", "there", "must", "to",
+                           "when", "not", numbers[0]}:
             return None
     if not re.search(r"[a-z]", text) or re.search(r"\b(?:line|around|about|approximately)\b", text):
         return None
@@ -72,8 +110,10 @@ def interpret(probe, answer, model=None, *, parser=True):
         return None
     if op == operator and numbers[0].lstrip("0") == threshold.lstrip("0"):
         return "verified", f"The answer describes the cited condition {value}."
-    # Equivalent integer bounds can use different constants. Ask for the exact
-    # predicate before calling a different threshold a contradiction.
+    if not inferred:
+        equivalent = adjacent_bound(probe, operator, threshold, op, numbers[0])
+        if equivalent:
+            return equivalent
     if not inferred and (numbers[0] == threshold or op == operator):
         return "contradicted", f"The stated comparison {op} {numbers[0]} differs from the cited {value}."
     return None

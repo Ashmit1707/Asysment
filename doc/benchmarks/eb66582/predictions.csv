@@ -1,0 +1,97 @@
+topic,answer,expected,c94f8ad_rules,c94f8ad_hybrid,eb66582_rules,eb66582_hybrid
+branch queue_depth >= 17,17 or higher,verified,verified,verified,verified,verified
+branch queue_depth >= 17,Anything above 16,verified,unclear,unclear,unclear,unclear
+branch queue_depth >= 17,More than 17,contradicted,contradicted,contradicted,contradicted,contradicted
+branch queue_depth >= 17,At least 18,contradicted,contradicted,contradicted,contradicted,contradicted
+branch queue_depth >= 17,The batch size is at least 17,unclear,unclear,unclear,unclear,unclear
+branch queue_depth >= 17,"At least 17, I guess?",unclear,verified,verified,verified,verified
+branch slots < 9,Fewer than 9 slots,verified,verified,verified,verified,verified
+branch slots < 9,8 or fewer,verified,unclear,unclear,unclear,unclear
+branch slots < 9,9 or fewer,contradicted,contradicted,contradicted,contradicted,contradicted
+branch slots < 9,At least 9,contradicted,contradicted,contradicted,contradicted,contradicted
+branch slots < 9,On the ninth line,unclear,unclear,unclear,unclear,unclear
+branch slots < 9,It's under 9 or over 12,unclear,unclear,unclear,unclear,unclear
+branch latency <= 47,No more than 47,verified,verified,verified,verified,verified
+branch latency <= 47,It stays below 48,verified,unclear,unclear,unclear,unclear
+branch latency <= 47,Below 47,contradicted,contradicted,contradicted,contradicted,contradicted
+branch latency <= 47,Above 47,contradicted,contradicted,contradicted,contradicted,contradicted
+branch latency <= 47,The buffer holds at most 47 items,unclear,verified,verified,verified,verified
+branch latency <= 47,At most 47 percent,unclear,verified,verified,verified,verified
+branch offset > 13,It exceeds 13,verified,verified,verified,verified,verified
+branch offset > 13,At least 14,verified,unclear,unclear,unclear,unclear
+branch offset > 13,13 and above,contradicted,contradicted,contradicted,contradicted,contradicted
+branch offset > 13,Below 13,contradicted,contradicted,contradicted,contradicted,contradicted
+branch offset > 13,"It exceeds 13 or falls below 7, I forgot which",unclear,unclear,unclear,unclear,unclear
+branch offset > 13,Above 13? I have no idea,unclear,unclear,unclear,unclear,unclear
+branch copies == 6,Exactly 6 copies,verified,verified,verified,verified,verified
+branch copies == 6,Six and only six,verified,unclear,unclear,unclear,unclear
+branch copies == 6,Anything except 6,contradicted,contradicted,contradicted,contradicted,contradicted
+branch copies == 6,There must be exactly 5 copies,contradicted,contradicted,contradicted,contradicted,contradicted
+branch copies == 6,It might be exactly 6,unclear,verified,verified,verified,verified
+branch copies == 6,The page number equals 6,unclear,verified,verified,verified,verified
+branch shards != 4,Any count except 4,verified,verified,verified,verified,verified
+branch shards != 4,Anything but four,verified,unclear,unclear,unclear,unclear
+branch shards != 4,Only exactly 4,contradicted,contradicted,contradicted,contradicted,contradicted
+branch shards != 4,shards == 4,contradicted,contradicted,contradicted,contradicted,contradicted
+branch shards != 4,"Choose option A, except 4",unclear,unclear,unclear,unclear,unclear
+branch shards != 4,It depends on the machine,unclear,unclear,unclear,unclear,unclear
+branch retry_count >= 7,"After 7 failed retries, we give up.",verified,unclear,verified,verified,verified
+branch retry_count >= 7,We stop once the retry count reaches 7 or more.,verified,verified,verified,verified,verified
+branch retry_count >= 7,It takes more than 7 retries,contradicted,contradicted,contradicted,contradicted,contradicted
+branch retry_count >= 7,At least 6 retries,contradicted,contradicted,contradicted,contradicted,contradicted
+branch retry_count >= 7,"After 7 failed retries, we keep going or stop",unclear,unclear,verified,unclear,unclear
+branch retry_count >= 7,I tested it with 7 retries,unclear,unclear,unclear,unclear,unclear
+branch retries >= 2,When retries fail 2 times we stop,verified,unclear,unclear,verified,verified
+branch retries >= 2,We quit on the second retry or any later retry,verified,unclear,unclear,unclear,unclear
+branch retries >= 2,Strictly above 2,contradicted,contradicted,contradicted,contradicted,contradicted
+branch retries >= 2,Only when retries equals 2,contradicted,contradicted,contradicted,contradicted,contradicted
+branch retries >= 2,The initial request failed 2 times,unclear,unclear,unclear,unclear,unclear
+branch retries >= 2,Possibly at least 2 retries,unclear,verified,verified,verified,verified
+call send_invoice,Emails the customer their bill,verified,unclear,verified,unclear,verified
+call send_invoice,Forwards the invoice to the buyer,verified,unclear,verified,unclear,unclear
+call send_invoice,Displays the invoice on screen,unclear,unclear,verified,unclear,unclear
+call send_invoice,It handles the invoice somehow,unclear,unclear,unclear,unclear,unclear
+call sendAlert,Sends a warning to the operator,verified,unclear,verified,unclear,verified
+call sendAlert,Pushes a notification out to staff,verified,unclear,verified,unclear,unclear
+call sendAlert,Shows a warning on this screen,unclear,unclear,verified,unclear,unclear
+call sendAlert,We display the email address,unclear,unclear,unclear,unclear,unclear
+call send_report,The report is delivered to the team,verified,unclear,verified,unclear,verified
+call send_report,It transmits the report to headquarters,verified,unclear,verified,unclear,verified
+call send_report,It shows the report to me,unclear,unclear,unclear,unclear,unclear
+call send_report,Maybe it sends the report,unclear,unclear,unclear,unclear,unclear
+call save_profile,Persists the profile to disk,verified,unclear,verified,unclear,verified
+call save_profile,Stores the profile for next time,verified,unclear,verified,unclear,verified
+call save_profile,Reads a profile from storage,unclear,unclear,unclear,unclear,unclear
+call save_profile,Something about a user profile,unclear,unclear,unclear,unclear,unclear
+call delete_file,Removes the file from disk,verified,unclear,verified,unclear,verified
+call delete_file,Erases the specified file,verified,unclear,verified,unclear,verified
+call delete_file,Moves the file into another folder,unclear,unclear,unclear,unclear,unclear
+call delete_file,The file is important here,unclear,unclear,unclear,unclear,unclear
+call trim_edges,Cuts spaces off the ends,verified,unclear,verified,unclear,verified
+call trim_edges,Strips leading and trailing blanks,verified,unclear,verified,unclear,verified
+call trim_edges,Deletes spaces in the middle only,unclear,unclear,verified,unclear,verified
+call trim_edges,I worked on text handling,unclear,unclear,unclear,unclear,unclear
+call sort_ascending,Orders values from low to high,verified,unclear,verified,unclear,verified
+call sort_ascending,Places smaller values before larger ones,verified,unclear,unclear,unclear,unclear
+call sort_ascending,Orders values from high to low,unclear,unclear,unclear,unclear,unclear
+call sort_ascending,It does something to the order,unclear,unclear,verified,unclear,verified
+call lock_account,Blocks access to the account,verified,unclear,verified,unclear,verified
+call lock_account,Locks the user out,verified,unclear,verified,unclear,verified
+call lock_account,Restores access for the user,unclear,unclear,unclear,unclear,unclear
+call lock_account,It might call lock_account,unclear,verified,verified,verified,verified
+call parse_json,Turns JSON text into an object,verified,unclear,verified,unclear,verified
+call parse_json,Reads a JSON string into a data structure,verified,unclear,verified,unclear,verified
+call parse_json,Checks JSON syntax only,unclear,unclear,unclear,unclear,unclear
+call parse_json,I know JSON pretty well,unclear,unclear,unclear,unclear,unclear
+call start_timer,Begins measuring elapsed time,verified,unclear,verified,unclear,verified
+call start_timer,Starts the clock running,verified,unclear,verified,unclear,verified
+call start_timer,Stops counting elapsed time,unclear,unclear,unclear,unclear,unclear
+call start_timer,Either start_timer or stop_timer,unclear,verified,verified,verified,verified
+call add_item,Puts a product in the cart,verified,unclear,verified,unclear,verified
+call add_item,Adds an item to the basket,verified,unclear,verified,unclear,verified
+call add_item,Deletes one product from the cart,unclear,unclear,unclear,unclear,unclear
+call add_item,I can't recall if it uses add_item,unclear,verified,verified,verified,verified
+call fetch_orders,Gets a list of orders,verified,unclear,verified,unclear,verified
+call fetch_orders,Retrieves the orders from storage,verified,unclear,verified,unclear,verified
+call fetch_orders,Writes the orders back to disk,unclear,unclear,unclear,unclear,unclear
+call fetch_orders,"Could be fetch_orders, just guessing",unclear,verified,verified,verified,verified

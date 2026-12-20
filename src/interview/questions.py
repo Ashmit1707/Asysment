@@ -26,7 +26,7 @@ def prompt(topic):
     if kind == "call":
         return "Which function or method is called here, and what does it do?"
     variable = value.split()[0] if " " in value else re.match(r"\w+", value)[0]
-    return f"What exact condition on {variable} controls this branch?"
+    return f"For integer inputs, what exact condition on {variable} controls this branch?"
 
 
 def boundary(topic):

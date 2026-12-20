@@ -11,6 +11,8 @@ Run `python3 main.py` to use the seven-method JSON lines protocol. The harness c
 
 The interviewer checks literal answers first, then common phrases such as “at least 17”. A configured model sees only unresolved, eligible technical answers and a variable or a list of calls from the same file. It selects an operator, a function name or UNKNOWN. For calls, the same function must win after the choices rotate. Python checks the selected name or operator against the cited code. A mismatch from the model leaves the answer unclear. Only an independently checked example can raise a paraphrase above recognition.
 
+Generated numeric questions specify integer inputs. This lets the evaluator accept adjacent bounds such as `x > 7` and `x >= 8`. For a custom question without that scope it asks for clarification. The evaluator recognizes English numbers from zero through twenty. Uncertain wording can block even a literal match. See the [semantic evaluation](benchmarks/semantic-followup/README.md) for results and limits.
+
 The code can miss equivalent expressions. A call site alone does not prove execution. Someone who studied a project could reproduce a Git citation and a correct explanation. Treat verdicts as estimates.
 
 ## Optional offline classifier

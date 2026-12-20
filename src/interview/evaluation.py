@@ -1,6 +1,26 @@
 import re
 
-from src.interview.questions import boundary
+from src.interview.questions import boundary, prompt
+
+
+UNCERTAIN = re.compile(
+    r"\b(?:guess(?:ing)?|might|possibly|perhaps|unsure|maybe|probably|forgot|remember|"
+    r"either|could be|not sure|i think|i believe|recall|instead of|don['’]t know)\b"
+)
+
+
+def adjacent_bound(probe, operator, threshold, op, number):
+    """Only shift a strict bound when the question explicitly scopes it to integers."""
+    if (operator, op) not in {(">", ">="), (">=", ">"), ("<", "<="), ("<=", "<")}:
+        return None
+    if max(len(threshold), len(number)) > 100:
+        return None
+    shift = {">": 1, "<": -1, ">=": 0, "<=": 0}
+    if int(threshold) + shift[operator] != int(number) + shift[op]:
+        return None
+    if probe.question.endswith(prompt(probe.topic)):
+        return "verified", "These bounds select the same integer inputs."
+    return "unclear", "These bounds agree for integers. Confirm the input type."
 
 
 def disclaims_project(answer):
@@ -36,19 +56,26 @@ def evaluate(probe, answer):
         if probe.area == "job_fit" and re.search(r"\b(?:assert|expect\w*|should|returns?)\b", text):
             return "unclear", "The answer gives an expected result. Check it against an actual test or run."
         return "unclear", "The proposed behavior needs a reproducible check."
-    if re.search(r"\b(?:not|never|no|isn't|don't|unsure|maybe|without)\b", text):
+    if UNCERTAIN.search(text) or re.search(r"\b(?:not|never|no|\w+n['’]t|without)\b", text):
         return "unclear", "Confirm the actual behavior with an example."
     kind, value = probe.topic.split(" ", 1)
     if kind == "call":
+        if " or " in text:
+            return "unclear", "Ask which call actually runs."
         if re.search(r"(?<!\w)" + re.escape(value.casefold()) + r"(?!\w)", text):
             return "verified", f"The answer names the call to {value}. Its effects still need explanation."
     else:
-        expression = re.sub(r"\s+", "", value.lower())
-        conditions = re.findall(r"\b\w+\s*(?:>=|<=|==|!=|>|<)\s*\d+\b", text)
-        for condition in conditions:
-            normalized = re.sub(r"\s+", "", condition)
-            if normalized == expression:
+        pattern = r"\b(\w+)\s*(>=|<=|==|!=|>|<)\s*(\d+)\b"
+        guard = re.fullmatch(pattern, value.lower())
+        conditions = re.findall(pattern, text)
+        if guard and len(conditions) == 1 and guard[1] == conditions[0][0]:
+            if re.search(r"\d[.,]\d|%|\bpercent\b", text) or len(re.findall(r"\d+", text)) != 1:
+                return "unclear", "Confirm the exact comparison."
+            _, op, number = conditions[0]
+            if guard.groups() == conditions[0]:
                 return "verified", "The stated condition matches the code."
-        if any(re.match(r"\w+", c)[0] == re.match(r"\w+", expression)[0] for c in conditions):
+            equivalent = adjacent_bound(probe, guard[2], guard[3], op, number)
+            if equivalent:
+                return equivalent
             return "contradicted", "The stated comparison differs from the cited guard. Check for an equivalent form."
     return "unclear", "The explanation could not be matched to the cited operation."
