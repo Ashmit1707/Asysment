@@ -35,11 +35,12 @@ def clean(text):
 def design_level(turn, mechanisms):
     """Require an explained cost and benefit tied to the actual source location."""
     answer = clean(turn["answer"])
+    plan = score(2, turn["evidence"]) if turn.get("measured") and grounded(turn["evidence"]) else None
     if not mechanisms or not grounded(turn["evidence"]) or "independent technical" in turn["assessment"]:
-        return None
+        return plan
     if not re.search(r"\b(?:memory|time|latency|runtime|storage|space|throughput|cpu|disk|"
                      r"complexity|accuracy|cost|speed|consistency|requests?|reads?|writes?)\b", answer):
-        return None
+        return plan
     for topic, refs in mechanisms.items():
         if not any(ref in turn["probe"].evidence for ref in refs if ref["type"] == "code"):
             continue
@@ -56,7 +57,7 @@ def design_level(turn, mechanisms):
                       and re.search(r"\b(?:versus|vs|baseline|before|after|improved|reduced|faster|slower)\b", answer)
                       and re.search(r"\b\d+(?:\.\d+)?\s*(?:%|ms\b|seconds?\b|[kmg]b\b|requests?\b)", answer))
         return score(4 if adaptation else 3, unique(refs, turn["evidence"]))
-    return None
+    return plan
 
 
 def project_result(project, turns):
@@ -107,7 +108,7 @@ def project_result(project, turns):
             ref in change["evidence"] for ref in s["evidence"] if ref["type"] == "code")]
         supplied = change["linked_change"] == "revision"
         design_link = skills["design_reasoning"]
-        additional = design_link["level"] and any(ref in change["evidence"] for ref in design_link["evidence"]
+        additional = (design_link["level"] or 0) >= 3 and any(ref in change["evidence"] for ref in design_link["evidence"]
                                                   if ref["type"] == "code")
         if linked and change["linked_change"] and not conflicts and (supplied or additional):
             evidence = unique(change["evidence"], linked[0]["evidence"])
@@ -119,6 +120,10 @@ def project_result(project, turns):
             reason = "The location matches history. Personal contribution still needs corroboration."
     elif denials:
         reason = "The scope of the disclaimed work remains unresolved."
+    gaps = list(dict.fromkeys(g for t in ownership for g in t.get("gaps", [])))
+    if gaps:
+        reason += " Not located in the supplied checkout: " + ", ".join(gaps) + "."
+        evidence = unique(evidence, *(t["evidence"] for t in ownership if t.get("gaps")))
     return (dict(name=project["name"], repo=project["repo"], verdict=verdict,
                  evidence=evidence, reason=reason), skills, demonstrated)
 

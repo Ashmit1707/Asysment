@@ -9,6 +9,51 @@ from src.interview.evaluation import UNCERTAIN
 CLAIM = re.compile(r"\bi (?:wrote|changed|added|fixed|implemented|built|modified|made)\b", re.I)
 
 
+def missing_artifacts(root, answer):
+    """Look for named artifacts in the supplied checkout, never infer authorship from absence."""
+    text = answer.casefold()
+    if len(text) > 1500 or re.search(r"\b(?:not|never|without|no|didn't|ignore|prompt)\b", text):
+        return []
+    technologies = re.findall(r"\b(?:sqlite|postgresql|mysql|redis|mongodb|kafka|docker|react|django|flask)\b", text)
+    paths = re.findall(r"\b[\w.-]+(?:/[\w.-]+)*\.(?:py|js|java|cpp|ts|sql|html|css|tsx)\b", text)
+    dirs = re.findall(r"\b([\w-]+) (?:sub)?directory\b", text)
+    branches = re.findall(r"\bbranch(?:es)? (?:named )?([\w./-]+(?: and [\w./-]+)?)", text)
+    frontend = bool(re.search(r"\bfront[- ]?end\b", text))
+    if not (technologies or paths or dirs or branches or frontend):
+        return []
+
+    def git(*args):
+        result = subprocess.run(["git", "-c", f"safe.directory={root}", *args],
+                                cwd=root, capture_output=True, timeout=2)
+        if result.returncode and not (args[0] == "grep" and result.returncode == 1):
+            raise OSError("Cannot inspect supplied snapshot")
+        return result.stdout.decode(errors="replace").casefold()
+
+    gaps = []
+    try:
+        files = git("ls-tree", "-rz", "--name-only", "HEAD").split("\0")
+        for path in paths:
+            if not any(f == path or f.endswith("/" + path) for f in files):
+                gaps.append(path)
+        folders = {part for f in files for part in f.split("/")[:-1]}
+        gaps.extend(d + "/" for d in dirs if d not in folders)
+        if frontend and "frontend" not in dirs and not (
+                folders & {"frontend", "client", "web", "ui"} or
+                any(f.endswith((".html", ".css", ".jsx", ".tsx", ".vue")) for f in files)):
+            gaps.append("frontend files")
+        if branches:
+            names = git("for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes").splitlines()
+            for name in branches[0].rstrip(".").split(" and "):
+                if not any(b == name or b.endswith("/" + name) for b in names):
+                    gaps.append("branch " + name)
+        for tech in dict.fromkeys(technologies):
+            if not any(tech in f for f in files) and not git("grep", "-IilF", "-e", tech, "HEAD", "--"):
+                gaps.append(tech)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return list(dict.fromkeys(gaps))
+
+
 def enclosing_function(root, ref, answer):
     path = (root / ref["path"]).resolve()
     if path.suffix != ".py" or not path.is_relative_to(root.resolve()):

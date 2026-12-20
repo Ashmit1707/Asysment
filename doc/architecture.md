@@ -19,6 +19,20 @@ Recognition of a call alone earns at most level 1. Level 2 requires a worked bou
 
 Without a commit ID, a specific claim about a Python file and its enclosing function can be checked against line history. A location match alone does not establish authorship. This route also requires a linked explanation and a linked design trade-off. Ownership verdicts remain heuristic. A reader of public source can describe changes they did not make.
 
+For explicit ownership claims, the interviewer looks for named files, directories, local or remote-tracking branches and selected technologies in the supplied checkout. It asks for a revision or separate repository when an artifact is missing. An omitted branch, a renamed directory or a dependency without an obvious name can all cause a miss. The report records the gap without counting it as a contradiction.
+
+### Evidence across turns
+
+For a Java loop that skips a missing delimiter, the interviewer can combine an explanation of the skip with the operator and threshold given on the immediate follow-up. It checks the delimiter, variable and control flow in the source, then cites both answers. For a simple Java getter it looks for a unique definition returning the named field. The method establishes the return value. Additional claims about later formatting or display need separate evidence.
+
+A measurement plan with a method, metric and varying workload can earn level 2 in design reasoning. A recognized plan alone cannot support authorship or establish that a benchmark ran. The higher levels require a trade-off tied to a demonstrated mechanism.
+
+### Repeatable interview tests
+
+Run `python3 -m unittest tests.test_interview_evidence -v` for a self-contained example. The fixture creates a small Git repository with a Java parser, a getter and a SQLite schema. The tests exercise correct and incorrect explanations, omitted artifacts, follow-ups and scoring without requiring a person to claim unfamiliar work.
+
+For human testing, use a project the participant knows. For an unfamiliar example, show the source excerpt and relevant project facts first. Treat it as a comprehension exercise and leave personal authorship unassessed.
+
 Generated numeric questions specify integer inputs. This lets the evaluator accept adjacent bounds such as `x > 7` and `x >= 8`. For a custom question without that scope it asks for clarification. The evaluator recognizes English numbers from zero through twenty. Uncertain wording can block even a literal match. See the [semantic evaluation](benchmarks/semantic-followup/README.md) for results and limits.
 
 The code can miss equivalent expressions. A call site alone does not prove execution. Someone who studied a project could reproduce a Git citation and a correct explanation. Treat verdicts as estimates.

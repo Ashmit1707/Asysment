@@ -7,8 +7,8 @@ from src.ingestion.repository import commit_index
 from src.interview.questions import Probe, make_probes, override, boundary
 from src.interview.evaluation import evaluate, disclaims_project
 from src.interview.semantic import interpret
-from src.interview.context import review_answer, source_window
-from src.interview.ownership import check_change
+from src.interview.context import getter_definition, measurement_plan, missing_delimiter, review_answer, source_window
+from src.interview.ownership import check_change, missing_artifacts
 from src.inference.local import configured
 
 LIMIT = 10
@@ -62,18 +62,43 @@ class Conversation:
         refs = [r for r in probe.evidence if r["type"] != "answer"]
         review = None
         demonstrated = False
+        gaps = []
+        measured = False
+        previous_turn = self.turns[-1] if self.turns else None
+        continuation = (probe.retry and previous_turn and previous_turn["probe"].project == probe.project
+                        and previous_turn["probe"].area == probe.area
+                        and previous_turn["probe"].topic == probe.topic
+                        and any(r["type"] == "answer" and r["turn"] == turn - 1 for r in probe.evidence))
         if probe.area != "ownership":
             window, code = source_window(self.roots, probe)
             support = [window] if window else []
+            getter = getter_definition(self.roots, probe) if window else None
+            if getter:
+                support.append(getter[0])
+                code += "\nDefinition: " + getter[1][:200]
             if candidate_answer.strip():
                 support.append(dict(type="answer", turn=turn, quote=candidate_answer))
-            review, demonstrated = review_answer(probe, candidate_answer, support, code, self.model, status)
+            review, demonstrated = review_answer(probe, candidate_answer, support, code, self.model, status, getter)
+            measured = (probe.area == "design_reasoning" and review["grade"] == "partial"
+                        and measurement_plan(candidate_answer.casefold()))
+            combined = (continuation and not probe.example and status == "verified"
+                        and missing_delimiter(probe, code, previous_turn["answer"]))
+            if continuation and (combined or measured):
+                prior = [r for r in probe.evidence if r["type"] == "answer" and r["turn"] == turn - 1]
+                refs.extend(prior)
+                support.extend(prior)
+                demonstrated = demonstrated or combined
             if demonstrated:
                 status, assessment = "verified", "The explanation matches the behavior in the cited code."
+                if getter:
+                    refs.append(getter[0])
+                    assessment = f"The getter returns {getter[2]}. " + (review["missing"] or "The description matches.")
                 if window not in refs:
                     refs.append(window)
             elif review["grade"] == "incorrect" and status != "contradicted":
                 status, assessment = "unclear", "The described effect does not match the cited operation."
+            elif measured:
+                assessment = "The plan names a measurement method, metric and workload sizes. " + review["missing"]
             elif status == "unclear" and review["grade"] == "partial":
                 assessment = "The answer appears relevant. " + review["missing"]
         elif probe.project in self.roots and "independent technical" not in assessment:
@@ -81,6 +106,9 @@ class Conversation:
                                  self.history.get(probe.project, {}), refs, candidate_answer)
             if match:
                 status, assessment, linked_change = match
+            gaps = missing_artifacts(self.roots[probe.project], candidate_answer)
+            if gaps:
+                assessment += " Not located in the supplied checkout: " + ", ".join(gaps) + "."
         if candidate_answer.strip():
             refs.append({"type": "answer", "turn": turn, "quote": candidate_answer})
         previous = next((t for t in reversed(self.turns) if probe.topic and not probe.example and
@@ -91,10 +119,18 @@ class Conversation:
             assessment += f" This changes the explanation given on turn {previous['turn']}."
         self.turns.append(dict(turn=turn, probe=probe, answer=candidate_answer,
                                status=status, assessment=assessment, evidence=refs, linked_change=linked_change,
-                               review=review, demonstrated=demonstrated))
+                               review=review, demonstrated=demonstrated, measured=measured, gaps=gaps))
         if not probe.retry and turn < LIMIT:
             reserved = {(p.project, p.area) for p in self.remaining if not p.retry}
-            if status == "verified" and boundary(probe.topic) and LIMIT - turn > len(reserved):
+            # A missing artifact can use a repeat topic's slot, while preserving unseen project areas.
+            unseen = reserved - {(t["probe"].project, t["probe"].area) for t in self.turns}
+            if gaps and LIMIT - turn > len(unseen):
+                detail = ", ".join(gaps[:3])
+                self.remaining.insert(0, replace(probe, retry=True, evidence=tuple(refs),
+                    question=f"{probe.project}: I couldn't locate {detail} in this checkout. "
+                             "Which file or revision contains the work, or was it in a separate repository?",
+                    reason="Clarify the repository scope before assessing the contribution."))
+            elif status == "verified" and boundary(probe.topic) and LIMIT - turn > len(reserved):
                 self.remaining.insert(0, replace(probe, retry=True, example=True,
                     question=f"{probe.project}: {boundary(probe.topic)[0]}",
                     reason="Check whether the explanation transfers to a concrete input.", evidence=tuple(refs)))
@@ -116,7 +152,9 @@ class Conversation:
                     if term:
                         prompt = (f"How would you measure the cost of {term[0]} separately from the rest "
                                   "of the work, and what result would make you change the design?")
-                if probe.topic.startswith("call ") and review["grade"] == "partial":
+                if demonstrated and getter:
+                    prompt = review["missing"]
+                elif probe.topic.startswith("call ") and review["grade"] == "partial":
                     name = probe.topic.split()[1]
                     prompt = f"Give one input to {name} and walk me through its effect on that input."
                 if probe.topic.startswith("flag not ") and "empty" in candidate_answer.casefold():

@@ -1,5 +1,6 @@
 """Source-backed review. The local model advises, never assigns skill levels."""
 import re
+import subprocess
 from itertools import islice
 
 from src.interview.evaluation import UNCERTAIN
@@ -23,6 +24,53 @@ def source_window(roots, probe):
         return None, ""
     source = "\n".join(f"{n}: {s.rstrip()[:140]}" for n, s in enumerate(lines, start))
     return dict(ref, start_line=start, end_line=start + len(lines) - 1), source
+
+
+def getter_definition(roots, probe):
+    """Resolve only unique, simple Java getters returning a field unchanged."""
+    match = re.fullmatch(r"call (get[A-Z]\w*)", probe.topic)
+    ref = next((e for e in probe.evidence if e.get("path", "").endswith(".java")), None)
+    if not match or not ref or ref["repo"] not in roots:
+        return None
+    root = roots[ref["repo"]].resolve()
+    name = match[1]
+    try:
+        files = subprocess.check_output(
+            ["git", "-c", f"safe.directory={root}", "grep", "-IlzF", "-e", name, "--", "*.java"],
+            cwd=root, timeout=3).decode(errors="replace").split("\0")
+        definitions = []
+        signature = re.compile(rf"(?m)^[ \t]*public\s+([\w<>?, ]+?)\s+{name}\s*\(\s*\)\s*\{{")
+        for relative in filter(None, files):
+            path = (root / relative).resolve()
+            if not path.is_relative_to(root) or not path.is_file():
+                continue
+            body = path.read_text(errors="replace")
+            for method in signature.finditer(body):
+                result = re.match(r"\s*return\s+(?:this\.)?(\w+)\s*;\s*}", body[method.end():])
+                if not result or definitions or result[1].casefold() != name[3:].casefold():
+                    return None
+                start = body.count("\n", 0, method.start()) + 1
+                snippet = method[0] + result[0]
+                citation = dict(ref, path=relative, start_line=start, end_line=start + snippet.count("\n"))
+                definitions.append((citation, snippet, result[1], method[1]))
+        return definitions[0] if definitions else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def getter_effect(definition, text):
+    _, _, field, result_type = definition
+    text = text.replace("get" + field.casefold(), " ")
+    if re.search(r"\b(?:not|never|instead|rather than|deletes?|removes?|sets?|writes?|updates?|changes?)\b", text):
+        return False
+    terms = re.sub(r"([a-z])([A-Z])", r"\1 \2", field).casefold().split()
+    if re.search(r"\b(?:lists?|reads?|fetch(?:es)?|gets?|returns?|retrieves?)\b", text) and all(
+            re.search(rf"\b{re.escape(word)}\b", text) for word in terms):
+        return True
+    # A collection of participants can be described by the relationship instead of the field name.
+    return ("List<" in result_type and "shared" in terms and
+            bool(re.search(r"\b(?:who|whom|people|participants|members|names)\b", text)) and
+            bool(re.search(r"\b(?:share[ds]?|sharing|split|splitting)\b", text)))
 
 
 def flag_result(value, text, code):
@@ -81,7 +129,35 @@ def describes_call(probe, value, text, model):
     return bool(interpret(probe, masked, model))
 
 
-def review_answer(probe, answer, refs, code, model, status):
+def missing_delimiter(probe, code, answer):
+    """Match a Java indexOf guard, its delimiter, and the loop's skip action together."""
+    guard = re.fullmatch(r"branch (\w+)\s*<\s*0", probe.topic)
+    if not guard or not any(e.get("path", "").endswith(".java") for e in probe.evidence):
+        return False
+    var = re.escape(guard[1])
+    match = re.search(rf"\bint\s+{var}\s*=\s*\w+\.indexOf\(['\"](.)['\"]\);"
+                      rf"\s*\n\d+:\s*if\s*\({var}\s*<\s*0\)\s*\{{?\s*(?:\n\d+:\s*)?continue;", code)
+    if not match:
+        return False
+    symbol = match[1]
+    alias = {"=": "equals sign", ":": "colon", ",": "comma", "/": "slash"}.get(symbol, re.escape(symbol))
+    text = " ".join(answer.casefold().replace("’", "'").split()).rstrip(".!")
+    return bool(re.fullmatch(
+        r"(?:it )?(?:skips?|ignores?) (?:any |the |a )?(?:piece of text|pairs?|entries|entry|strings?|items?|tokens?) "
+        r"(?:(?:that |which )?(?:doesn't have|does not have|doesn't contain|lacks?)|without|missing) "
+        rf"(?:an? |the )?(?:{alias}|['\x22`]?{re.escape(symbol)}['\x22`]?)(?: in it)?", text))
+
+
+def measurement_plan(text):
+    """A proposed experiment needs a method, measurable quantity and varying workload."""
+    return bool(not re.search(r"\b(?:not|never|no|without|\w+n['’]t)\b", text)
+                and re.search(r"\b(?:benchmark|profile|measure|jmh|timeit)\b", text)
+                and re.search(r"\b(?:bytes|allocations?|latency|throughput|peak memory|milliseconds|ms|requests per second)\b", text)
+                and (len(set(re.findall(r"\b\d+x\b", text))) >= 2 or re.search(
+                    r"\b(?:increasing|varying|different|larger) (?:input|workload|batch) sizes?\b", text)))
+
+
+def review_answer(probe, answer, refs, code, model, status, getter=None):
     """Return a structured review and a separate, deterministic demonstration check."""
     text = " ".join(answer.casefold().split()).rstrip(".!")
     kind, _, value = probe.topic.partition(" ")
@@ -110,11 +186,26 @@ def review_answer(probe, answer, refs, code, model, status):
             choice = model.review(probe.question, code, answer)
             if choice in ("CORRECT", "PARTIAL", "INCORRECT", "INSUFFICIENT"):
                 label = choice.lower()
-        if kind == "flag" and flag_result(value, text, code):
+        if probe.area == "design_reasoning" and measurement_plan(text):
+            grade, confidence = "partial", "medium"
+            missing = "Specify the result that would trigger a redesign and what you would change."
+        elif kind == "branch" and missing_delimiter(probe, code, text):
+            grade, confidence = "partial", "high"
+            missing = "The skip behavior matches. Give the exact operator and threshold."
+        elif kind == "flag" and flag_result(value, text, code):
             grade, confidence, demonstrated = "correct", "high", True
         elif kind == "call":
             effect = sort_effect(text, code) if value == "sort" else None
-            if effect:
+            if getter and status == "verified":
+                if getter_effect(getter, text):
+                    demonstrated = True
+                    grade, confidence = "correct", "medium"
+                    if re.search(r"\b(?:later|then|before|after|converted|displayed|formatted)\b", text):
+                        grade = "partial"
+                        missing = "Show where the later processing occurs. The getter only establishes the returned field."
+                else:
+                    grade, confidence = "partial", "medium"
+            elif effect:
                 grade, confidence = effect, "high"
                 demonstrated = grade == "correct"
             elif status == "verified":
@@ -127,6 +218,9 @@ def review_answer(probe, answer, refs, code, model, status):
                 grade = "partial"
         elif status == "verified":
             grade, confidence = "correct", "high"
+        elif probe.area == "job_fit" and "test" in probe.question.casefold() and not re.search(
+                r"\b(?:input|assert|expect\w*|given|returns?|should|when|test case)\b", text):
+            missing = "Describe one test input and its expected result."
         elif label in ("partial", "correct"):
             grade = "partial"
         elif label == "incorrect":

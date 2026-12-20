@@ -68,6 +68,9 @@ def evaluate(probe, answer):
         pattern = r"\b(\w+)\s*(>=|<=|==|!=|>|<)\s*(\d+)\b"
         guard = re.fullmatch(pattern, value.lower())
         conditions = re.findall(pattern, text)
+        short = re.fullmatch(r"(?:operator )?(>=|<=|==|!=|>|<)\s*(?:(?:with )?(?:a )?threshold (?:of )?)?(\d+)[.]?", text)
+        if guard and short:
+            conditions = [(guard[1], *short.groups())]
         if guard and len(conditions) == 1 and guard[1] == conditions[0][0]:
             if re.search(r"\d[.,]\d|%|\bpercent\b", text) or len(re.findall(r"\d+", text)) != 1:
                 return "unclear", "Confirm the exact comparison."
