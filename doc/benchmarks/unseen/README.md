@@ -32,3 +32,22 @@ python -m tools.unseen blind /tmp/blind.csv
 ```
 
 CSV files use one row per mode per scenario. The trace column is the SHA-256 of the local transcript in `$LAB/responses/<digest>.json`. Output creation refuses to overwrite an existing file. Only the blind split of a new experiment should be treated as unseen. To reproduce the baseline use the current simulation tools with the runtime from `96fee7f`. Inference output can vary with hardware or library versions.
+
+## Results and handoff
+
+The revised scorer was frozen at `dea1229` before the single blind evaluation. Both modes returned Inconclusive on all 36 blind scenarios. The blind split is now spent. Do not tune on it or reuse it as fresh evidence.
+
+| Diagnostic per mode | Frozen development | Revised development | Blind |
+|---|---:|---:|---:|
+| Developer or assisted Author | 2/28 | 6/28 | 0/12 |
+| Other profiles receiving Author | 0/56 | 0/56 | 0/24 |
+| Weak contributor with ownership credit alone | 12/14 | 14/14 | 6/6 |
+| Missing file flagged | 14/14 | 14/14 | 6/6 |
+| Incorrect profile with a contradiction | 1/14 | 2/14 | 1/6 |
+| Developer level 2 understanding, rules / GPU | 2 / 4 of 14 | 4 / 6 of 14 | 0 / 0 of 6 |
+
+The files are frozen.csv for the initial run, revised.csv for the intermediate development pass, development.csv for the selected version and blind.csv for the one-shot comparison. All 576 transcript hashes were checked. There are 345 distinct traces. The cases share templates and answers. They are not independent samples of human performance.
+
+Source review of the first developer answers found correct comparisons missed in picocli and bat. Cobra's boundary response correctly said yes but added prose the parser did not accept. The ms response named match instead of exec. Flask confused a falsy value with an undefined variable. The fmt response omitted the exact comparison. Some deliberately incorrect simulations also gave correct comparisons. Zero false Author outcomes here reflect universal abstention.
+
+Next session, independently label answers from the development repositories, separate answer correctness from ownership and test broader reasoning on a new split. Keep rules as the resource-efficient default pending better evidence. The previous offline Docker archive predates these changes. No weights were trained.
