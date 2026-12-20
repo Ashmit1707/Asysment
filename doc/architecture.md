@@ -9,7 +9,15 @@ Run `python3 main.py` to use the seven-method JSON lines protocol. The harness c
 3. `src/interview` plans questions, records the actual question and answer, and cites files, commits and answer turns. Boundary examples come from the operator and constant in a source condition. The interview budget is ten questions.
 4. `src/assessment` assembles the final report. Ranking uses only the supplied reports and shared job description. Equal scores use candidate ID order.
 
-The interviewer checks literal answers first, then common phrases such as “at least 17”. A configured model sees only unresolved, eligible technical answers and a variable or a list of calls from the same file. It selects an operator, a function name or UNKNOWN. For calls, the same function must win after the choices rotate. Python checks the selected name or operator against the cited code. A mismatch from the model leaves the answer unclear. Only an independently checked example can raise a paraphrase above recognition.
+The interviewer checks literal answers first, then common phrases such as “at least 17”. For unresolved answers a configured model can select an operator, a function name or UNKNOWN. For calls, the same function must win after the choices rotate. Python checks the selection against the cited code.
+
+### Context and scoring
+
+For eligible non-ownership answers, the optional local reviewer receives the actual question, candidate answer and up to five source lines around the selected citation. The source excerpt is limited to 140 characters per line. The model can only return a fixed label or abstain. Python constructs the evidence, feedback and score. The optional `review` field on `record` separates the model suggestion from the final grade, evidence, missing detail and qualitative confidence. Confidence describes the check used and is not a calibrated probability.
+
+Recognition of a call alone earns at most level 1. Level 2 requires a worked boundary example or a checked explanation. Checks include matching a negated condition and its literal return, checking directory sorting, or corroborating a contextual judgment by masking the named operation and classifying the remaining description against rotated alternatives. The two model checks share weights and can share errors. A design trade-off must relate to a demonstrated mechanism. Level 4 also requires a proposed adaptation and a reported quantitative comparison. The system cannot independently verify the candidate's measurements.
+
+Without a commit ID, a specific claim about a Python file and its enclosing function can be checked against line history. A location match alone does not establish authorship. This route also requires a linked explanation and a linked design trade-off. Ownership verdicts remain heuristic. A reader of public source can describe changes they did not make.
 
 Generated numeric questions specify integer inputs. This lets the evaluator accept adjacent bounds such as `x > 7` and `x >= 8`. For a custom question without that scope it asks for clarification. The evaluator recognizes English numbers from zero through twenty. Uncertain wording can block even a literal match. See the [semantic evaluation](benchmarks/semantic-followup/README.md) for results and limits.
 
@@ -25,7 +33,7 @@ The interviewer can ask about these additional source patterns. Each question ci
 | `fee = min(subtotal * 0.025, 90)` | The input, percentage, and cap. The analyzer also handles an uncapped product and a floor expressed with `max`. |
 | `kept = [x for x in orders if x.active]` | Which items remain or which are omitted. A negated attribute reverses the selection. |
 
-Percentage checks support a literal fractional multiplier and an optional nonnegative integer bound. They assume conventional numeric operations and builtin `min` and `max`. Name binding is checked conservatively within the file. List checks require a single source name, a single attribute condition and an unchanged item. Compound predicates, transformed items and multiline assignments fall outside these checks. Unrecognized answers prompt clarification when the interview budget allows. A recognized paraphrase counts as recognition only.
+Percentage checks support a literal fractional multiplier and an optional nonnegative integer bound. They assume conventional numeric operations and builtin `min` and `max`. Name binding is checked conservatively within the file. List checks require a single source name, a single attribute condition and an unchanged item. Compound predicates, transformed items and multiline assignments fall outside these checks. Unrecognized answers prompt clarification when the interview budget allows.
 
 ## Optional offline classifier
 

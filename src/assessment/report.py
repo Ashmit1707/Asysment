@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 from src.interview.evaluation import disclaims_project
+from src.interview.ownership import CLAIM
 
 
 def unique(*lists):
@@ -36,15 +37,24 @@ def design_level(turn, mechanisms):
     answer = clean(turn["answer"])
     if not mechanisms or not grounded(turn["evidence"]) or "independent technical" in turn["assessment"]:
         return None
+    if not re.search(r"\b(?:memory|time|latency|runtime|storage|space|throughput|cpu|disk|"
+                     r"complexity|accuracy|cost|speed|consistency|requests?|reads?|writes?)\b", answer):
+        return None
     for topic, refs in mechanisms.items():
         if not any(ref in turn["probe"].evidence for ref in refs if ref["type"] == "code"):
+            continue
+        names = re.findall(r"[a-z_]\w*", topic.split(" ", 1)[1].casefold())
+        if not any(re.search(rf"\b{re.escape(name).replace('_', '[_ ]')}\b", answer)
+                   for name in names if name not in ("not", "by", "from", "of", "at", "capped", "floored")):
             continue
         if not (re.search(r"\b(?:because|since|allows?|prevents?|avoids?|reduces?)\b", answer)
                 and re.search(r"\b(?:but|however|instead|trade.?off|costs?|at the expense)\b", answer)):
             continue
-        adaptation = (re.search(r"\b(?:would|switch|replace|add|use|change|introduce)\b", answer)
+        adaptation = (re.search(r"\b(?:switch|replace|add|use|change|introduce|implement)\b", answer)
                       and re.search(r"\b(?:if|when|under|at scale|tenfold|10x)\b", answer)
-                      and re.search(r"\b(?:test|measure|compare|benchmark|assert|check|verify)\b", answer))
+                      and re.search(r"\b(?:tested|measured|compared|benchmarked|validated|observed)\b", answer)
+                      and re.search(r"\b(?:versus|vs|baseline|before|after|improved|reduced|faster|slower)\b", answer)
+                      and re.search(r"\b\d+(?:\.\d+)?\s*(?:%|ms\b|seconds?\b|[kmg]b\b|requests?\b)", answer))
         return score(4 if adaptation else 3, unique(refs, turn["evidence"]))
     return None
 
@@ -54,7 +64,7 @@ def project_result(project, turns):
     # A single ambiguous denial, missing commit or failed question cannot disprove credit.
     denials = [t for t in ownership if disclaims_project(t["answer"])]
     changes = [t for t in ownership if t["status"] == "verified"
-               and re.search(r"\bi (?:wrote|changed|added|fixed|implemented|built|modified)\b", clean(t["answer"]))]
+               and CLAIM.search(clean(t["answer"]))]
     mechanisms = {}
     conflicts = set()
     for turn in turns:
@@ -74,16 +84,13 @@ def project_result(project, turns):
         example = next((t for t in turns if t["probe"].example and t["probe"].topic == topic
                         and t["status"] == "verified" and t["turn"] > max(
                             e["turn"] for e in refs if e["type"] == "answer")), None)
-        # A correct term establishes recognition. A worked result or a concrete
-        # explanation is needed before crediting the mechanism.
-        interpreted = any(t.get("interpreted") and t["evidence"] == refs for t in turns)
-        explanation = not interpreted and any(re.search(r"\b(?:because|so|then|using|by|therefore|which|when)\b", clean(e["quote"]))
-                          for e in refs if e["type"] == "answer" and e["turn"] == max(
-                              r["turn"] for r in refs if r["type"] == "answer"))
+        explanation = any(t.get("demonstrated") and t["evidence"] == refs for t in turns)
         demonstrated.append(score(2 if example or explanation else 1,
                                   unique(refs, example["evidence"] if example else [])))
     skills["understanding"] = strongest(demonstrated)
-    design = [design_level(t, mechanisms) for t in turns if t["probe"].area == "design_reasoning"]
+    explained = {topic: result["evidence"] for topic, result in zip(mechanisms, demonstrated)
+                 if result["level"] == 2}
+    design = [design_level(t, explained) for t in turns if t["probe"].area == "design_reasoning"]
     skills["design_reasoning"] = strongest([s for s in design if s])
     verdict = "Inconclusive"
     reason = "No corroborated personal contribution."
@@ -98,12 +105,18 @@ def project_result(project, turns):
         skills["ownership"] = score(1, change["evidence"])
         linked = [s for s in demonstrated if s["level"] == 2 and any(
             ref in change["evidence"] for ref in s["evidence"] if ref["type"] == "code")]
-        if linked and change["linked_change"] and not conflicts:
+        supplied = change["linked_change"] == "revision"
+        design_link = skills["design_reasoning"]
+        additional = design_link["level"] and any(ref in change["evidence"] for ref in design_link["evidence"]
+                                                  if ref["type"] == "code")
+        if linked and change["linked_change"] and not conflicts and (supplied or additional):
             evidence = unique(change["evidence"], linked[0]["evidence"])
+            if not supplied:
+                evidence = unique(evidence, design_link["evidence"])
             verdict, reason = "Author", "A claimed change matches a revision, file and independently explained mechanism."
             skills["ownership"] = score(2, evidence)
         else:
-            reason = "The change matches history, but its implementation still needs corroboration."
+            reason = "The location matches history. Personal contribution still needs corroboration."
     elif denials:
         reason = "The scope of the disclaimed work remains unresolved."
     return (dict(name=project["name"], repo=project["repo"], verdict=verdict,
