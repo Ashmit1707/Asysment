@@ -43,6 +43,27 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(interpret(probe, answer, model)[0], "verified")
         self.assertIsNone(interpret(replace(probe, choices=("enqueue",)), answer, model))
 
+    def test_retry_limit(self):
+        probe = replace(self.guard, topic="branch retries >= 3")
+        answer = "If retries fails 3 times, we abort the request"
+        self.assertEqual(interpret(probe, answer)[0], "verified")
+        other = replace(probe, topic="branch retries >= 5")
+        self.assertEqual(interpret(other, "After 5 failed retries we stop.")[0], "verified")
+        for topic in ("retries > 3", "retries == 3", "retries >= 4", "timeout >= 3"):
+            self.assertIsNone(interpret(replace(probe, topic="branch " + topic), answer))
+        for text in ("if retries fail 3 times, we never stop", "after 3 failed retries we continue",
+                     "if retries fail 3 times, we stop or keep going"):
+            self.assertIsNone(interpret(probe, text))
+
+    def test_display_does_not_establish_delivery(self):
+        model = Mock()
+        for name in ("send_receipt", "sendInvoice"):
+            probe = replace(self.guard, topic="call " + name, choices=("cancel_order", name))
+            model.operation.return_value = name
+            for text in ("we show a reciept for the given order", "It displays the invoice"):
+                self.assertIsNone(interpret(probe, text, model))
+            self.assertEqual(interpret(probe, "It emails the customer a copy", model)[0], "verified")
+
     def test_bad_weights_stop_before_loading(self):
         with NamedTemporaryFile() as file:
             with self.assertRaises(ValueError):

@@ -13,6 +13,10 @@ PHRASES = (
 
 
 COMPARISON = re.compile(r"\b(?:" + "|".join(f"({pattern})" for _, pattern in PHRASES) + r")\b")
+RETRY_LIMIT = re.compile(
+    r"(?:(?:if|when|once) retr(?:y|ies) fails? \d+ times?|after \d+ failed retr(?:y|ies))"
+    r",? (?:we |it |the system )?(?:aborts?|stops?|gives? up)(?: the request)?[.!]?"
+)
 
 
 def interpret(probe, answer, model=None, *, parser=True):
@@ -31,6 +35,10 @@ def interpret(probe, answer, model=None, *, parser=True):
             return None
         if len(text.split()) < 3 or re.search(r"\b(?:not|never|no|\w+n't|without)\b", text):
             return None
+        # A matching object alone cannot establish that it was sent.
+        if re.match(r"[Ss]end(?:_|[A-Z]|$)", value) and not re.search(
+                r"\b(?:sends?|sending|sent|emails?|emailed|emailing|delivers?|delivered|delivering|transmits?|transmitted|transmitting)\b", text):
+            return None
         if model.operation(probe.choices, text) == value:
             return "verified", f"The description is consistent with the cited call to {value}. Confirm it with an example."
         return None
@@ -40,6 +48,11 @@ def interpret(probe, answer, model=None, *, parser=True):
     if not guard or len(numbers) != 1 or re.search(r"[<>!=]|[-+]\s*\d|\d\.\d|%|\d,\d", text):
         return None
     variable, operator, threshold = guard.groups()
+    if variable.casefold() in {"retries", "retry_count", "retrycount"} and re.search(
+            r"\b(?:failed retries|failed retry|retr(?:y|ies) fails?)\b", text):
+        if parser and operator == ">=" and numbers[0] == threshold and RETRY_LIMIT.fullmatch(text):
+            return "verified", f"The answer identifies the retry limit in {value}."
+        return None
     # Avoid reinterpreting a different field's comparison as the probed one.
     for subject in re.findall(r"\b(\w+)\s+(?:must|has to|should|needs to|is)\b", text):
         if subject not in {variable.casefold(), "it", "value", "this", "there", numbers[0]}:
