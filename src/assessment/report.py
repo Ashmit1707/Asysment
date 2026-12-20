@@ -64,7 +64,8 @@ def project_result(project, turns):
     ownership = [t for t in turns if t["probe"].area == "ownership" and grounded(t["evidence"])]
     # A single ambiguous denial, missing commit or failed question cannot disprove credit.
     denials = [t for t in ownership if disclaims_project(t["answer"])]
-    changes = [t for t in ownership if t["status"] == "verified"
+    gaps = list(dict.fromkeys(g for t in ownership for g in t.get("gaps", [])))
+    changes = [t for t in ownership if t["status"] == "verified" and not t.get("gaps")
                and CLAIM.search(clean(t["answer"]))]
     mechanisms = {}
     conflicts = set()
@@ -110,7 +111,7 @@ def project_result(project, turns):
         design_link = skills["design_reasoning"]
         additional = (design_link["level"] or 0) >= 3 and any(ref in change["evidence"] for ref in design_link["evidence"]
                                                   if ref["type"] == "code")
-        if linked and change["linked_change"] and not conflicts and (supplied or additional):
+        if linked and change["linked_change"] and not conflicts and not gaps and (supplied or additional):
             evidence = unique(change["evidence"], linked[0]["evidence"])
             if not supplied:
                 evidence = unique(evidence, design_link["evidence"])
@@ -120,7 +121,6 @@ def project_result(project, turns):
             reason = "The location matches history. Personal contribution still needs corroboration."
     elif denials:
         reason = "The scope of the disclaimed work remains unresolved."
-    gaps = list(dict.fromkeys(g for t in ownership for g in t.get("gaps", [])))
     if gaps:
         reason += " Not located in the supplied checkout: " + ", ".join(gaps) + "."
         evidence = unique(evidence, *(t["evidence"] for t in ownership if t.get("gaps")))

@@ -39,7 +39,10 @@ def prompt(topic):
 
 
 def boundary(topic):
-    """For a simple numeric guard, compute its truth value at equality."""
+    """Check one concrete input for a simple guard."""
+    flag = re.fullmatch(r"flag (not )?(\w+)(?: -> \w+)?", topic)
+    if flag:
+        return f"If {flag[2]} is an empty string, does this branch run?", bool(flag[1])
     match = re.fullmatch(r"branch (\w+)\s*(>=|<=|==|!=|<|>)\s*(\d+)", topic)
     if not match:
         return None

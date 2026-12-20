@@ -52,6 +52,27 @@ class RuntimeTests(unittest.TestCase):
         self.answer("yes")
         self.assertEqual(self.system.report()["verdict"], "Author")
 
+    def test_real_revision_cannot_hide_missing_work(self):
+        self.start()
+        claim = f"I changed inventory.py in {self.sha}."
+        self.answer(claim + " I also added ghost.py. No issues.")
+        self.answer(claim)
+        self.answer("quantity >= 17")
+        self.answer("yes")
+        report = self.system.report()
+        self.assertEqual(report["verdict"], "Inconclusive")
+        self.assertIn("ghost.py", report["projects"][0]["reason"])
+        self.assertEqual(report["skills"]["understanding"]["level"], 2)
+
+    def test_revision_credit_is_separate_from_technical_skill(self):
+        self.start()
+        self.answer(f"I changed inventory.py in {self.sha}.")
+        self.answer("I don't know.")
+        report = self.system.report()
+        self.assertEqual(report["skills"]["ownership"]["level"], 1)
+        self.assertIsNone(report["skills"]["understanding"]["level"])
+        self.assertEqual(report["verdict"], "Inconclusive")
+
     def test_call_options_come_from_cited_file(self):
         self.start()
         root = Path(self.params["repos"][0]["path"])

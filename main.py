@@ -92,3 +92,6 @@ def serve():
 
 if __name__ == "__main__":
     serve()
+    if sys.platform == "linux":
+        import resource
+        print("Peak RSS KiB", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, file=sys.stderr)

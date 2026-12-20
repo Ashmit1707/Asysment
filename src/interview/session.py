@@ -108,6 +108,7 @@ class Conversation:
                 status, assessment, linked_change = match
             gaps = missing_artifacts(self.roots[probe.project], candidate_answer)
             if gaps:
+                status, linked_change = "unclear", None
                 assessment += " Not located in the supplied checkout: " + ", ".join(gaps) + "."
         if candidate_answer.strip():
             refs.append({"type": "answer", "turn": turn, "quote": candidate_answer})
@@ -130,7 +131,7 @@ class Conversation:
                     question=f"{probe.project}: I couldn't locate {detail} in this checkout. "
                              "Which file or revision contains the work, or was it in a separate repository?",
                     reason="Clarify the repository scope before assessing the contribution."))
-            elif status == "verified" and boundary(probe.topic) and LIMIT - turn > len(reserved):
+            elif status == "verified" and not demonstrated and boundary(probe.topic) and LIMIT - turn > len(unseen):
                 self.remaining.insert(0, replace(probe, retry=True, example=True,
                     question=f"{probe.project}: {boundary(probe.topic)[0]}",
                     reason="Check whether the explanation transfers to a concrete input.", evidence=tuple(refs)))

@@ -119,6 +119,33 @@ def sort_effect(text, code):
     return None
 
 
+def library_effect(probe, name, text, code):
+    """Match narrow standard API descriptions against the cited line and its arguments."""
+    ref = next((e for e in probe.evidence if e["type"] == "code"), None)
+    if not ref:
+        return False
+    line = next((s for s in code.splitlines() if s.startswith(f"{ref['start_line']}: ")), "")
+    if ref["path"].endswith(".cpp") and name == "to_string" and re.search(r"\bstd::to_string\(\w+\)", line):
+        return bool(re.fullmatch(r"(?:std::)?to_string converts (?:the |an? )?(?:integer|number|numeric value)"
+                                 r"(?: line number)? (?:in)?to (?:a )?(?:decimal )?string", text))
+    if not ref["path"].endswith(".js"):
+        return False
+    if name == "toFixed":
+        match = re.search(r"\b([\w.]+)\.toFixed\((\d{1,2})\)", line)
+        if match:
+            digits = "one|1" if match[2] == "1" else match[2]
+            return bool(re.fullmatch(rf"tofixed (?:formats|rounds) {re.escape(match[1].lower())} "
+                                     rf"(?:to|with) (?:{digits}) decimal places?", text))
+    if name in ("writeFile", "writeFileSync"):
+        call = "fs.writeFileSync" if name.endswith("Sync") else "fs.promises.writeFile"
+        match = re.search(rf"\b{re.escape(call)}\((\w+),\s*(\w+)\)", line)
+        if match:
+            mode = "synchronously" if name.endswith("Sync") else "asynchronously"
+            return bool(re.fullmatch(rf"{name.lower()} writes {re.escape(match[2].lower())} to "
+                                     rf"(?:{re.escape(match[1].lower())}|(?:the |a )?(?:temporary )?file) {mode}", text))
+    return False
+
+
 def describes_call(probe, value, text, model):
     """Cross-check a named call without showing the classifier the cited answer."""
     if value not in probe.choices or len(probe.choices) < 2:
@@ -210,7 +237,8 @@ def review_answer(probe, answer, refs, code, model, status, getter=None):
                 demonstrated = grade == "correct"
             elif status == "verified":
                 grade, confidence = "partial", "medium"
-                if label == "correct" and describes_call(probe, value, text, model):
+                if library_effect(probe, value, text, code) or (
+                        label == "correct" and describes_call(probe, value, text, model)):
                     grade, demonstrated = "correct", True
                 elif label == "incorrect":
                     missing = "Check the claimed effect against the actual call."

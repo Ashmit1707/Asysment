@@ -43,7 +43,7 @@ def evaluate(probe, answer):
             if (answer_word in {"yes", "true"}) == expected:
                 return "verified", "The boundary case agrees with the source condition."
             return "contradicted", "The boundary case disagrees with the source condition."
-        return "unclear", "Ask whether the branch runs at equality."
+        return "unclear", "Ask whether the branch runs for this input."
     if not probe.topic:
         if not probe.evidence:
             return "unclear", "The interviewer’s question has no unique source match. Request a file or test case."
@@ -60,10 +60,19 @@ def evaluate(probe, answer):
         return "unclear", "Confirm the actual behavior with an example."
     kind, value = probe.topic.split(" ", 1)
     if kind == "call":
+        named = re.fullmatch(r"(?:it|this line|the code) calls (\w+)\.?[!]?", text)
+        if named and named[1] != value.casefold() and probe.question.endswith(prompt(probe.topic)):
+            return "contradicted", f"The cited call is {value}. Check the function name."
         if " or " in text:
             return "unclear", "Ask which call actually runs."
         if re.search(r"(?<!\w)" + re.escape(value.casefold()) + r"(?!\w)", text):
             return "verified", f"The answer names the call to {value}. Its effects still need explanation."
+    elif kind == "flag":
+        test = value.partition(" -> ")[0].casefold()
+        state = re.fullmatch(r"(\w+) is (truthy|falsy|true|false)\.?", text)
+        if state and state[1] == test.split()[-1] and (
+                (state[2] in ("true", "truthy")) == test.startswith("not ")):
+            return "contradicted", "The stated flag condition is reversed."
     elif kind == "branch":
         pattern = r"\b(\w+)\s*(>=|<=|==|!=|>|<)\s*(\d+)\b"
         guard = re.fullmatch(pattern, value.lower())

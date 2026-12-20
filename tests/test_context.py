@@ -5,6 +5,7 @@ import unittest
 
 from main import Interviewer
 from src.interview.questions import Probe
+from src.interview.context import library_effect
 from tests.fixture import fixture
 
 
@@ -36,6 +37,31 @@ class ContextTests(unittest.TestCase):
                 self.assertEqual(self.level(), 1)
                 self.assertEqual(reply["review"]["grade"], "partial")
                 self.assertIn("dispatch", reply["follow_up"])
+
+    def test_source_arguments_and_library_effects(self):
+        for path, code, name, good, bad in [
+            ("bill.js", "due.toFixed(2)", "toFixed", "tofixed rounds due to 2 decimal places",
+             "tofixed rounds due to 3 decimal places"),
+            ("save.js", "fs.writeFileSync(dst, data)", "writeFileSync",
+             "writefilesync writes data to dst synchronously", "writefilesync writes dst to data synchronously"),
+            ("log.cpp", "std::to_string(count)", "to_string",
+             "to_string converts an integer to a string", "to_string converts a string to an integer"),
+        ]:
+            ref = dict(type="code", path=path, start_line=7)
+            probe = Probe("demo", "understanding", "", "", (ref,), "call " + name)
+            self.assertTrue(library_effect(probe, name, good, "7: " + code))
+            self.assertFalse(library_effect(probe, name, bad, "7: " + code))
+            self.assertFalse(library_effect(probe, name, good, "8: " + code))
+
+    def test_flag_transfer_and_contradiction(self):
+        self.start("if not items:\n    pass\n")
+        self.answer("items is truthy", "When does the items check run?")
+        self.assertEqual(len(self.system.notes()["contradicted"]), 1)
+        self.start("if not items:\n    pass\n")
+        self.answer("items is falsy", "When does the items check run?")
+        self.assertIn("empty string", self.system.suggest()["question"])
+        self.answer("yes")
+        self.assertEqual(self.level(), 2)
 
     def test_review_grounding_and_abstention(self):
         self.start("def lookup(rows):\n    if not rows:\n        return []\n    return rows\n")

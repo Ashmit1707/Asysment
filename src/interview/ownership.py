@@ -12,8 +12,10 @@ CLAIM = re.compile(r"\bi (?:wrote|changed|added|fixed|implemented|built|modified
 def missing_artifacts(root, answer):
     """Look for named artifacts in the supplied checkout, never infer authorship from absence."""
     text = answer.casefold()
-    if len(text) > 1500 or re.search(r"\b(?:not|never|without|no|didn't|ignore|prompt)\b", text):
+    if len(text) > 1500:
         return []
+    text = " ".join(part for part in re.split(r"(?<=[.!?])\s+|\n", text)
+                    if not re.search(r"\b(?:not|never|without|no|didn't|ignore|prompt)\b", part))
     technologies = re.findall(r"\b(?:sqlite|postgresql|mysql|redis|mongodb|kafka|docker|react|django|flask)\b", text)
     paths = re.findall(r"\b[\w.-]+(?:/[\w.-]+)*\.(?:py|js|java|cpp|ts|sql|html|css|tsx)\b", text)
     dirs = re.findall(r"\b([\w-]+) (?:sub)?directory\b", text)
@@ -84,6 +86,8 @@ def line_revision(root, ref):
 
 def check_change(root, project, changes, refs, answer):
     """Return evidence for a location, never a judgment about who wrote it."""
+    if len(answer) > 1500 or re.search(r"\b(?:never|not|didn't|didn’t) (?:say|claim|mean|write|change|add|build|implement)\b", answer, re.I):
+        return "unclear", "Clarify which change you personally made.", None
     files = [r for r in refs if r["type"] == "code" and r["path"] in answer]
     supplied = re.findall(r"\b[0-9a-fA-F]{7,40}\b", answer)
     if supplied:
