@@ -1,9 +1,11 @@
 """Extract narrow, checkable facts. No model or candidate code runs here."""
 import ast
+from decimal import Decimal
 from pathlib import PurePosixPath
 import re
 
 LANGUAGES = {".py": "Python", ".java": "Java", ".cpp": "C++", ".js": "JavaScript"}
+TOPIC_PREFIXES = ("branch ", "flag ", "rate ", "filter ", "call ")
 
 
 def source_facts(repo, path, body):
@@ -54,21 +56,96 @@ def symbols(text):
         "if else true false def in is to for a an and or the of this with self return from as on void new function const let public private int str".split())
 
 
+def predicate(test, item=None):
+    """A single flag, or one attribute on the comprehension variable."""
+    negative = isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not)
+    node = test.operand if negative else test
+    if item is None and isinstance(node, ast.Name):
+        name = node.id
+    elif (item and isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+          and node.value.id == item):
+        name = node.attr
+    else:
+        return None
+    return ("not " if negative else "") + name
+
+
+def assignment_fact(node):
+    """Recognize single-line expressions whose entire computation can be cited."""
+    if node.end_lineno != node.lineno or len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
+        return None
+    target, expr = node.targets[0].id, node.value
+    if isinstance(expr, ast.ListComp) and len(expr.generators) == 1:
+        gen = expr.generators[0]
+        if (not gen.is_async and isinstance(gen.iter, ast.Name) and isinstance(gen.target, ast.Name)
+                and isinstance(expr.elt, ast.Name) and expr.elt.id == gen.target.id and len(gen.ifs) == 1):
+            test = predicate(gen.ifs[0], gen.target.id)
+            if test:
+                return "filter", f"{target} from {gen.iter.id} by {test}"
+        return None
+
+    bound = ""
+    if (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name)
+            and expr.func.id in ("min", "max") and len(expr.args) == 2 and not expr.keywords):
+        limit, product = expr.args
+        if isinstance(limit, ast.BinOp):
+            limit, product = product, limit
+        if not isinstance(limit, ast.Constant) or type(limit.value) is not int or limit.value < 0:
+            return None
+        bound = f" {'capped' if expr.func.id == 'min' else 'floored'} at {limit.value}"
+        expr = product
+    if not isinstance(expr, ast.BinOp) or not isinstance(expr.op, ast.Mult):
+        return None
+    base, factor = expr.left, expr.right
+    if isinstance(base, ast.Constant):
+        base, factor = factor, base
+    if (isinstance(base, ast.Name) and isinstance(factor, ast.Constant)
+            and type(factor.value) is float and 0 < factor.value < 1):
+        percent = format(Decimal(str(factor.value)) * 100, "f").rstrip("0").rstrip(".")
+        return "rate", f"{target} = {percent}% of {base.id}{bound}"
+
+
 def operations(path, body):
-    """Read call sites and numeric guards without importing the submitted project."""
+    """Read checkable operations without importing the submitted project."""
     if path.endswith(".py"):
         try:
             tree = ast.parse(body)
         except (SyntaxError, RecursionError, ValueError):
             return
+        # Do not assume a locally defined min/max is the Python builtin.
+        shadowed = set()
         for node in ast.walk(tree):
-            if isinstance(node, ast.If) and isinstance(node.test, ast.Compare):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+                shadowed.add(node.id)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                shadowed.add(node.name)
+            elif isinstance(node, ast.arg):
+                shadowed.add(node.arg)
+            elif isinstance(node, ast.alias):
+                shadowed.add(node.asname or node.name)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                if (isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name)
+                        and node.value.func.id in shadowed):
+                    continue
+                fact = assignment_fact(node)
+                if fact:
+                    yield node.lineno, *fact
+            elif isinstance(node, ast.If) and isinstance(node.test, ast.Compare):
                 comp = node.test
                 if (len(comp.ops) == 1 and isinstance(comp.left, ast.Name)
                         and isinstance(comp.comparators[0], ast.Constant)
                         and type(comp.comparators[0].value) is int
                         and isinstance(comp.ops[0], (ast.Gt, ast.GtE, ast.Lt, ast.LtE, ast.Eq, ast.NotEq))):
                     yield node.lineno, "branch", ast.unparse(comp)
+            elif isinstance(node, ast.If) and node.test.end_lineno == node.lineno:
+                test = predicate(node.test)
+                if test:
+                    action = node.body[0]
+                    if (isinstance(action, ast.Expr) and action.lineno == node.lineno
+                            and isinstance(action.value, ast.Call) and isinstance(action.value.func, ast.Name)):
+                        test += " -> " + action.value.func.id
+                    yield node.lineno, "flag", test
             elif isinstance(node, ast.Call):
                 name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
                 if name and name not in ("print", "len", "str", "int", "super", "range"):

@@ -64,7 +64,7 @@ def evaluate(probe, answer):
             return "unclear", "Ask which call actually runs."
         if re.search(r"(?<!\w)" + re.escape(value.casefold()) + r"(?!\w)", text):
             return "verified", f"The answer names the call to {value}. Its effects still need explanation."
-    else:
+    elif kind == "branch":
         pattern = r"\b(\w+)\s*(>=|<=|==|!=|>|<)\s*(\d+)\b"
         guard = re.fullmatch(pattern, value.lower())
         conditions = re.findall(pattern, text)

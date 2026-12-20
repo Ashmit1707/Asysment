@@ -2,6 +2,8 @@ import re
 from copy import deepcopy
 from dataclasses import dataclass, replace
 
+from src.intelligence.code_analysis import TOPIC_PREFIXES
+
 
 @dataclass(frozen=True)
 class Probe:
@@ -25,6 +27,13 @@ def prompt(topic):
     kind, value = topic.split(" ", 1)
     if kind == "call":
         return "Which function or method is called here, and what does it do?"
+    if kind == "flag":
+        flag = value.partition(" -> ")[0].split()[-1]
+        return f"When does this branch run? Explain the required state of {flag}."
+    if kind == "rate":
+        return f"How is {value.split()[0]} calculated? Include any limit on the result."
+    if kind == "filter":
+        return f"Which elements of {value.split()[2]} are kept in the resulting list?"
     variable = value.split()[0] if " " in value else re.match(r"\w+", value)[0]
     return f"For integer inputs, what exact condition on {variable} controls this branch?"
 
@@ -45,7 +54,10 @@ def make_probes(projects):
         statements = project["statements"]
         facts = {s["text"].partition(" in ")[0]: s["evidence"][0] for s in statements
                  if s["evidence"] and s["evidence"][0]["type"] == "code"}
-        topics = [key for key in facts if key.startswith(("branch ", "call "))]
+        topics = [key for key in facts if key.startswith(TOPIC_PREFIXES)]
+        # Ask about the whole calculation instead of also quizzing its nested call.
+        topics = [key for key in topics if key not in ("call min", "call max") or not any(
+            t.startswith("rate ") and facts[t] == facts[key] for t in topics)]
         anchor = facts[topics[0]] if topics else next(iter(facts.values()), None)
         refs = (anchor,) if anchor else ()
         location = " ".join(anchor["path"].split()) if anchor else "the implementation"
@@ -102,12 +114,35 @@ def override(question, probes, proposed):
     q = question.casefold()
     named = [p for p in probes if re.search(r"(?<!\w)" + re.escape(p.project.casefold()) + r"(?!\w)", q)]
     pool = named or probes
+    def identifiers(topic):
+        kind, value = topic.split(" ", 1)
+        parts = value.split()
+        if kind == "flag":
+            test, _, action = value.partition(" -> ")
+            words = [test.split()[-1]]
+            if action:
+                words.append(action)
+                if action.endswith("_access") and re.search(r"\bwho (?:gets|is|can)\b", q):
+                    words.append("access")
+            return words
+        if kind == "rate":
+            return [parts[0], parts[4]]
+        if kind == "filter":
+            return [parts[0], parts[2], parts[-1]]
+        return re.findall(r"[a-zA-Z_]\w*", value)
+
     candidates = [p for p in pool if p.topic and any(re.search(r"\b" + re.escape(word.lower()) + r"\b", q)
-                  for word in re.findall(r"[a-zA-Z_]\w*", p.topic.split(" ", 1)[1]))]
-    if len(candidates) == 1 and not re.search(r"\b(?:why|trade.?off|instead|personally|who|authored|tests?|debug|build|would|could|should)\b", q):
+                  for word in identifiers(p.topic))]
+    # A one-line guard and its action may both appear in a pasted question.
+    flags = [p for p in candidates if p.topic.startswith("flag ")]
+    if len(flags) == 1 and all(p == flags[0] or (p.topic.startswith("call ") and
+                              p.evidence == flags[0].evidence) for p in candidates):
+        candidates = flags
+    ownership = re.search(r"\b(?:who(?! gets\b| is allowed\b| is denied\b| can\b)|your contribution|personally|authored)\b", q)
+    if len(candidates) == 1 and not ownership and not re.search(r"\b(?:why|trade.?off|instead|tests?|debug|build|would|could|should)\b", q):
         return replace(candidates[0], question=question)
     base = next((p for p in pool if p.project == proposed.project), pool[0]) if proposed else pool[0]
-    if re.search(r"\b(?:who|your contribution|personally|authored)\b", q):
+    if ownership:
         area = "ownership"
     elif re.search(r"\b(?:why|alternative|trade.?off|instead)\b", q):
         area = "design_reasoning"

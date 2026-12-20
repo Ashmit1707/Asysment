@@ -2,6 +2,7 @@
 import re
 
 from src.interview.evaluation import UNCERTAIN, adjacent_bound
+from src.interview.expressions import MATCHERS
 
 SMALL = {word: str(i) for i, word in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
@@ -49,6 +50,10 @@ def interpret(probe, answer, model=None, *, parser=True):
                 r"\b(?:choose|pick|return|say)\s+(?:the\s+)?(?:option|letter|[a-gx]\b)", text)):
         return None
     kind, value = probe.topic.split(" ", 1)
+    if kind in MATCHERS:
+        if parser and MATCHERS[kind](value, text.rstrip(".!")):
+            return "verified", f"The explanation agrees with the cited {kind} expression ({value})."
+        return None
     if kind == "call":
         if len(probe.choices) < 2 or value not in probe.choices:
             return None

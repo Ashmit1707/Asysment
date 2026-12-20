@@ -108,7 +108,12 @@ class Conversation:
                            "design_reasoning": "Which measurement would make you choose a different design?",
                            "job_fit": "What exact input and expected result would you put in the regression test?",
                            "understanding": "Which function and input demonstrate that behavior?"}
-                prompt = "What comparison operator and threshold appear in the guard?" if probe.topic.startswith("branch ") else clarify[probe.area]
+                prompt = {
+                    "branch": "What comparison operator and threshold appear in the guard?",
+                    "flag": "Which flag is checked, and must it be true or false?",
+                    "filter": "Which items are kept, and which are excluded from the new list?",
+                    "rate": "What percentage is applied to which input, and is there a cap or floor?",
+                }.get(probe.topic.partition(" ")[0], clarify[probe.area])
                 if probe.area == "ownership" and disclaims_project(candidate_answer):
                     prompt = "Do you mean you made no contribution to this project, or only that someone else owned this part?"
                 self.remaining.insert(0, replace(probe, retry=True,

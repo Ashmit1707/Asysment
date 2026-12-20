@@ -5,7 +5,7 @@ Run `python3 main.py` to use the seven-method JSON lines protocol. The harness c
 ## Data flow
 
 1. `src/ingestion` reads the supplied resume, job description and Git checkout. Candidate applications are never executed.
-2. `src/intelligence` finds calls and numeric conditions in source, links them to project claims and job requirements, and checks test totals against supplied logs. Python analysis uses the AST. Other supported languages use lexical matches.
+2. `src/intelligence` finds calls and conditions in source, links them to project claims and job requirements, and checks test totals against supplied logs. Python analysis uses the AST. Other supported languages use lexical matches.
 3. `src/interview` plans questions, records the actual question and answer, and cites files, commits and answer turns. Boundary examples come from the operator and constant in a source condition. The interview budget is ten questions.
 4. `src/assessment` assembles the final report. Ranking uses only the supplied reports and shared job description. Equal scores use candidate ID order.
 
@@ -14,6 +14,18 @@ The interviewer checks literal answers first, then common phrases such as “at 
 Generated numeric questions specify integer inputs. This lets the evaluator accept adjacent bounds such as `x > 7` and `x >= 8`. For a custom question without that scope it asks for clarification. The evaluator recognizes English numbers from zero through twenty. Uncertain wording can block even a literal match. See the [semantic evaluation](benchmarks/semantic-followup/README.md) for results and limits.
 
 The code can miss equivalent expressions. A call site alone does not prove execution. Someone who studied a project could reproduce a Git citation and a correct explanation. Treat verdicts as estimates.
+
+### Python expression questions
+
+The interviewer can ask about these additional source patterns. Each question cites one line. Each check uses the source operands and a small set of supported phrases. Both runtime configurations use the same checks.
+
+| Source pattern | What a supported explanation must identify |
+|---|---|
+| `if ready:` or `if not ready:` | Which flag triggers the branch and its required state |
+| `fee = min(subtotal * 0.025, 90)` | The input, percentage, and cap. The analyzer also handles an uncapped product and a floor expressed with `max`. |
+| `kept = [x for x in orders if x.active]` | Which items remain or which are omitted. A negated attribute reverses the selection. |
+
+Percentage checks support a literal fractional multiplier and an optional nonnegative integer bound. They assume conventional numeric operations and builtin `min` and `max`. Name binding is checked conservatively within the file. List checks require a single source name, a single attribute condition and an unchanged item. Compound predicates, transformed items and multiline assignments fall outside these checks. Unrecognized answers prompt clarification when the interview budget allows. A recognized paraphrase counts as recognition only.
 
 ## Optional offline classifier
 

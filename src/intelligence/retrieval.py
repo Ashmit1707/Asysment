@@ -17,7 +17,7 @@ def select_operations(leads, bullets, needs):
     def priority(item):
         kind, value, ref = item
         overlap = symbols(value + " " + ref["path"]) & context
-        return (kind == "branch", len(overlap))
+        return (kind != "call", len(overlap))
     chosen = {}
     for kind, value, ref in sorted(leads, key=priority, reverse=True):
         chosen.setdefault(kind, (value, ref))

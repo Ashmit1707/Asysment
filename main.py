@@ -6,6 +6,7 @@ import sys
 from src.ingestion.resume import resume_projects
 from src.ingestion.job_description import requirements
 from src.intelligence.claim_verification import prepare_project
+from src.intelligence.code_analysis import TOPIC_PREFIXES
 from src.interview.session import Conversation
 from src.assessment.report import make_report
 from src.assessment.ranking import rank_reports
@@ -54,7 +55,7 @@ class Interviewer(Conversation):
                     ("Build failed", "The README lists"))), None)
                 if not target:
                     target = next((s["text"] for s in p["statements"]
-                                   if s["text"].startswith(("branch ", "call "))), p["overview"])
+                                   if s["text"].startswith(TOPIC_PREFIXES)), p["overview"])
                 plan.append(dict(area="understanding", focus=f"{p['name']} — explain and test this finding. {target}"))
             plan.extend([dict(area="design_reasoning", focus=f"What constraint would change the design of {first['name']}?"),
                          dict(area="job_fit", focus=focus)])
