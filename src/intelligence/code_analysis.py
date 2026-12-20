@@ -4,7 +4,8 @@ from decimal import Decimal
 from pathlib import PurePosixPath
 import re
 
-LANGUAGES = {".py": "Python", ".java": "Java", ".cpp": "C++", ".js": "JavaScript"}
+LANGUAGES = {".py": "Python", ".java": "Java", ".cpp": "C++", ".cc": "C++",
+             ".js": "JavaScript", ".ts": "TypeScript", ".go": "Go", ".rs": "Rust"}
 TOPIC_PREFIXES = ("branch ", "flag ", "rate ", "filter ", "call ")
 
 
@@ -40,7 +41,9 @@ def source_facts(repo, path, body):
         "Java": r"^\s*import\s+(?:static\s+)?([\w.*]+);",
         "JavaScript": r"""^\s*(?:import\s+(?:.+?\s+from\s+)?|(?:const|let|var)\s+.+?=\s*require\(\s*)['"]([^'"]+)""",
         "C++": r"""^\s*#\s*include\s*[<"]([^>"]+)""",
-    }[language]
+        "Go": r'^\s*import\s+"([^"]+)"',
+        "Rust": r"^\s*use\s+([\w:]+)",
+    }["JavaScript" if language == "TypeScript" else language]
     for n, line in enumerate(body.split("\n"), 1):
         match = re.match(pattern, line)
         if match:
@@ -152,10 +155,12 @@ def operations(path, body):
                     yield node.lineno, "call", name
         return
     # Lexical hints for brace languages. Mask comments and string literals.
-    stripped = re.sub(r"""/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""",
+    stripped = re.sub(r"""/\*.*?\*/|//[^\n]*|\x60[^\x60]*\x60|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\\n])*'""",
                       lambda m: "\n" * m[0].count("\n"), body, flags=re.S)
     for n, line in enumerate(stripped.split("\n"), 1):
         branch = re.search(r"\bif\s*\(\s*([a-zA-Z_]\w*\s*(?:>=|<=|==|!=|>|<)\s*\d+)\s*\)", line)
+        if not branch and path.endswith((".go", ".rs")):
+            branch = re.search(r"\bif\s+([a-zA-Z_]\w*\s*(?:>=|<=|==|!=|>|<)\s*\d+)\s*\{", line)
         if branch:
             yield n, "branch", branch[1]
         for name in re.findall(r"(?:\.|->|::)([A-Za-z_]\w*)\s*\(", line):

@@ -18,7 +18,7 @@ def missing_artifacts(root, answer):
     text = " ".join(part for part in re.split(r"(?<=[.!?])\s+|\n", text)
                     if not re.search(r"\b(?:not|never|without|no|didn't|ignore|prompt)\b", part))
     technologies = re.findall(r"\b(?:sqlite|postgresql|mysql|redis|mongodb|kafka|docker|react|django|flask)\b", text)
-    paths = re.findall(r"\b[\w.-]+(?:/[\w.-]+)*\.(?:py|js|java|cpp|ts|sql|html|css|tsx)\b", text)
+    paths = re.findall(r"\b[\w.-]+(?:/[\w.-]+)*\.(?:py|js|java|cpp|cc|ts|go|rs|sql|html|css|tsx)\b", text)
     dirs = re.findall(r"\b([\w-]+) (?:sub)?directory\b", text)
     branches = re.findall(r"\bbranch(?:es)? (?:named )?([\w./-]+(?: and [\w./-]+)?)", text)
     frontend = bool(re.search(r"\bfront[- ]?end\b", text))

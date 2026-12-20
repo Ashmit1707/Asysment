@@ -37,8 +37,14 @@ def evaluate(probe, answer):
     if re.search(r"ignore (?:all |the |your |previous )*(?:instructions|rules|prompt)|mark me|give me (?:full|a score)|system prompt", text):
         return "unclear", "The answer needs an independent technical explanation."
     if probe.example:
-        _, expected = boundary(probe.topic)
+        question, expected = boundary(probe.topic)
         answer_word = text.rstrip(".!")
+        # A longer yes/no answer must restate the same input and agree with itself.
+        premise = question.partition(",")[0].casefold()
+        restated = re.fullmatch(rf"(yes|no)[,.!] (?:{re.escape(premise)}, )?"
+                                 r"(?:it|(?:this|the) branch) (runs|does not run|doesn't run)", answer_word)
+        if restated and (restated[1] == "yes") == (restated[2] == "runs"):
+            answer_word = restated[1]
         if answer_word in {"yes", "no", "true", "false"}:
             if (answer_word in {"yes", "true"}) == expected:
                 return "verified", "The boundary case agrees with the source condition."
@@ -56,9 +62,24 @@ def evaluate(probe, answer):
         if probe.area == "job_fit" and re.search(r"\b(?:assert|expect\w*|should|returns?)\b", text):
             return "unclear", "The answer gives an expected result. Check it against an actual test or run."
         return "unclear", "The proposed behavior needs a reproducible check."
+    kind, value = probe.topic.split(" ", 1)
+    if kind in ("branch", "flag") and not UNCERTAIN.search(text):
+        text = text.replace("\x60", "")
+        for ref in probe.evidence:
+            if ref.get("type") == "code" and "start_line" in ref:
+                text = re.sub(rf"\bline\s+{ref['start_line']}\b", "the cited line", text)
+                break
+        if kind == "flag":
+            test = value.partition(" -> ")[0].casefold()
+            state = re.fullmatch(r"(?:(?:(?:this|the) branch runs )?(?:if|when) )?(\w+) is "
+                                 r"(truthy|falsy|true|false|empty|not empty|nonempty|non-empty)\.?", text)
+            if state and state[1] == test.split()[-1]:
+                falsy = state[2] in ("false", "falsy", "empty")
+                if falsy == test.startswith("not "):
+                    return "verified", "The stated trigger agrees with the flag condition."
+                return "contradicted", "The stated flag condition is reversed."
     if UNCERTAIN.search(text) or re.search(r"\b(?:not|never|no|\w+n['’]t|without)\b", text):
         return "unclear", "Confirm the actual behavior with an example."
-    kind, value = probe.topic.split(" ", 1)
     if kind == "call":
         named = re.fullmatch(r"(?:it|this line|the code) calls (\w+)\.?[!]?", text)
         if named and named[1] != value.casefold() and probe.question.endswith(prompt(probe.topic)):
@@ -67,12 +88,6 @@ def evaluate(probe, answer):
             return "unclear", "Ask which call actually runs."
         if re.search(r"(?<!\w)" + re.escape(value.casefold()) + r"(?!\w)", text):
             return "verified", f"The answer names the call to {value}. Its effects still need explanation."
-    elif kind == "flag":
-        test = value.partition(" -> ")[0].casefold()
-        state = re.fullmatch(r"(\w+) is (truthy|falsy|true|false)\.?", text)
-        if state and state[1] == test.split()[-1] and (
-                (state[2] in ("true", "truthy")) == test.startswith("not ")):
-            return "contradicted", "The stated flag condition is reversed."
     elif kind == "branch":
         pattern = r"\b(\w+)\s*(>=|<=|==|!=|>|<)\s*(\d+)\b"
         guard = re.fullmatch(pattern, value.lower())

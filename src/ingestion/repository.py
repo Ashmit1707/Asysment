@@ -55,7 +55,7 @@ def scan(repo):
             continue
         if not body.strip():
             continue
-        if re.search(r"(^|/)(tests?/|test_|[^/]*[._]test\.|[^/]*Test\.java)", path):
+        if re.search(r"(^|/)(tests?/|test_|[^/]*[._]test\.|[^/]*Test\.java|[^/]*\.spec\.)", path):
             facts.setdefault("Test source", ("test|testing|tests", cite(1)))
             continue
         if file.name == "Dockerfile":

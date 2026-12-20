@@ -6,10 +6,10 @@ import unittest
 from main import Interviewer
 from tests.fixture import fixture
 from tests.protocol import smoke
-from src.intelligence.code_analysis import operations
+from src.intelligence.code_analysis import operations, source_facts
 from src.ingestion.resume import resume_projects
 from src.ingestion.job_description import requirements
-from src.intelligence.retrieval import linked
+from src.intelligence.retrieval import linked, select_operations
 
 
 class RuntimeTests(unittest.TestCase):
@@ -170,9 +170,24 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(report["verdict"], "Inconclusive")
 
     def test_brace_language_guards(self):
-        for path in ("server.js", "Flight.java", "policy.cpp"):
+        for path in ("server.js", "Flight.java", "policy.cpp", "queue.ts", "decoder.cc"):
             self.assertEqual(list(operations(path, "if (capacity > 39) {"))[0],
                              (1, "branch", "capacity > 39"))
+
+    def test_unparenthesized_conditions(self):
+        for path in ("quota.go", "worker.rs"):
+            self.assertEqual(list(operations(path, "// if fuel > 10 {\nif fuel <= 3 {")),
+                             [(2, "branch", "fuel <= 3")])
+            self.assertFalse(list(operations(path, "if fuel <= 3 && ready {")))
+        self.assertFalse(list(operations("echo.go", "s := `if fuel == 7 {`")))
+        self.assertEqual(source_facts("demo", "worker.rs", "use std::io;")[0]["value"], "std::io")
+
+    def test_implementation_priority_and_fallback(self):
+        demo = ("branch", "tries < 9", {"path": "examples/start.js"})
+        core = ("call", "submit", {"path": "lib/queue.js"})
+        chosen = select_operations([demo, core], [], [])
+        self.assertEqual(list(chosen), ["call", "branch"])
+        self.assertIn("branch", select_operations([demo], [], []))
 
 
     def test_project_boundaries(self):

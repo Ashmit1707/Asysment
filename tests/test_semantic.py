@@ -52,6 +52,26 @@ class SemanticTests(unittest.TestCase):
             self.assertIsNone(interpret(self.guard, answer), answer)
         self.assertEqual(interpret(self.guard, "at least eight")[0], "verified")
 
+    def test_line_reference_does_not_change_threshold(self):
+        probe = replace(self.guard, evidence=({"type": "code", "start_line": 36},))
+        self.assertEqual(evaluate(probe, "The guard on line 36 is `size >= 8`.")[0], "verified")
+        self.assertEqual(evaluate(probe, "The guard on line 36 is `size < 8`.")[0], "contradicted")
+        for text in ("line 30 uses size >= 8", "line 36 uses size >= 8 or 12", "maybe size >= 8"):
+            self.assertEqual(evaluate(probe, text)[0], "unclear")
+
+    def test_flag_polarity_in_prose(self):
+        probe = replace(self.guard, topic="flag not jobs")
+        self.assertEqual(evaluate(probe, "This branch runs when `jobs` is empty.")[0], "verified")
+        self.assertEqual(evaluate(probe, "The branch runs if jobs is not empty.")[0], "contradicted")
+        self.assertEqual(evaluate(probe, "Maybe jobs is empty.")[0], "unclear")
+
+    def test_boundary_explanations_require_consistency(self):
+        probe = replace(self.guard, example=True)
+        self.assertEqual(evaluate(probe, "Yes, the branch runs.")[0], "verified")
+        self.assertEqual(evaluate(probe, "No. If size equals 8, it does not run.")[0], "contradicted")
+        self.assertEqual(evaluate(probe, "Yes. If size equals 9, it runs.")[0], "unclear")
+        self.assertEqual(evaluate(probe, "Yes, it doesn't run.")[0], "unclear")
+
     def test_ambiguous_or_unsafe(self):
         model = Mock()
         for answer in ("not at least 8", "at least 8 or below", "between 8 and 10",
