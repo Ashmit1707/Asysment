@@ -5,6 +5,7 @@ import re
 
 from src.ingestion.repository import commit_index
 from src.interview.questions import Probe, make_probes, override, boundary, changed_guard, guard_clarification
+from src.interview.questions import prompt as topic_prompt
 from src.interview.evaluation import evaluate, disclaims_project, prediction
 from src.interview.semantic import interpret
 from src.interview.context import getter_definition, measurement_plan, missing_delimiter, review_answer, source_window
@@ -133,11 +134,18 @@ class Conversation:
             match = check_change(self.roots[probe.project], probe.project,
                                  self.history.get(probe.project, {}), refs, candidate_answer)
             if match:
-                status, assessment, linked_change = match
+                status, assessment, linked_change, *topics = match
             gaps = missing_artifacts(self.roots[probe.project], candidate_answer)
             if gaps:
                 status, linked_change = "unclear", None
                 assessment += " Not located in the supplied checkout: " + ", ".join(gaps) + "."
+            elif match and topics and turn < LIMIT:
+                ref = refs[0]
+                question = f"{probe.project} ({ref['path']}): line {ref['start_line']}: {topic_prompt(topics[0])}"
+                follow = Probe(probe.project, "understanding", question,
+                               "Check the operation added in the claimed revision.", (ref,), topics[0])
+                self.probes.append(follow)
+                self.remaining.insert(0, follow)
         change = changed_answer(self.turns, probe, candidate_answer, status)
         if change:
             previous, message = change

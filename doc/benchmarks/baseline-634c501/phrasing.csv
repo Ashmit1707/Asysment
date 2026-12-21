@@ -1,0 +1,15 @@
+repo,conversational
+un33k/python-slugify,I made sure we keep the separator with the next word when we append it.
+pypa/pyproject-hooks,Two sibling directories can start with the same letters. I switched to comparing whole path components.
+tidwall/gjson,I kept the true flag and passed false for the extra parser option.
+rs/zerolog,I switched the key construction to fieldKey and kept the prefix and attribute name as inputs.
+CLIUtils/CLI11,For octal input I skip the sign as well as the two prefix characters before parsing.
+Neargye/magic_enum,I routed the name through the write_name helper instead of streaming the view directly.
+jshttp/accepts,I started constructing the negotiator with new and passed it the same request.
+jshttp/cookie,I tightened the age check so even a whole number gets rejected outside the safe integer range.
+fabian-hiller/valibot,I gave negative zero its own cache key so it no longer collides with positive zero.
+sindresorhus/p-queue,I changed the running task collection from a map keyed by symbols to a set.
+apache/commons-text,I asked the fence itself if it was empty instead of inspecting its roots directly.
+apache/commons-validator,I reused the file scheme flag and kept the blank authority check.
+rust-lang/glob,I made the borrowed error trait object explicit by adding dyn to the return type.
+dtolnay/ryu,I narrowed the fuzz input to a double paired with a boolean.

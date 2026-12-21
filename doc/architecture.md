@@ -7,7 +7,7 @@ Run `python3 main.py` to use the seven-method JSON lines protocol. The harness c
 1. `src/ingestion` reads the supplied resume, job description and Git checkout. Candidate applications are never executed.
 2. `src/intelligence` finds calls and conditions in source, links them to project claims and job requirements, and checks test totals against supplied logs. Python analysis uses the AST. Other supported languages use lexical matches.
 3. `src/interview` plans questions, records the actual question and answer, and cites files, commits and answer turns. Boundary examples come from the operator and constant in a source condition. The interview budget is ten questions.
-4. `src/assessment` assembles the final report. Ranking uses only the supplied reports and shared job description. Equal scores use candidate ID order.
+4. `src/assessment` assembles the final report. Ranking uses only the supplied reports and shared job description. Required levels count twice, preferred levels and each skill count once. This heuristic prioritizes the job's stated requirements. Confirmed authorship breaks equal totals, followed by required fit, understanding, design and candidate ID. Confirmed non-authorship ranks last.
 
 The interviewer checks literal answers first, then common phrases such as “at least 17”. For calls the optional classifier can identify a function. The same function must win after the choices rotate. Python checks the selection against the cited code.
 
@@ -26,6 +26,8 @@ For eligible non-ownership answers, the optional local reviewer receives the act
 Recognition of a call alone earns at most level 1. Level 2 requires a worked boundary example or a checked explanation. Checks include matching a negated condition and its literal return, checking directory sorting, or corroborating a contextual judgment by masking the named operation and classifying the remaining description against rotated alternatives. The two model checks share weights and can share errors. A design trade-off must relate to a demonstrated mechanism. Level 4 also requires a proposed adaptation and a reported quantitative comparison. The system cannot independently verify the candidate's measurements.
 
 Without a commit ID, a specific claim about a Python file and its enclosing function can be checked against line history. A location match alone does not establish authorship. This route also requires a linked explanation and a linked design trade-off. Ownership verdicts remain heuristic. A reader of public source can describe changes they did not make.
+
+Line history uses Git blame's original filename when a file moved. If a supplied revision and path point outside the planned operation, the interviewer checks its first-parent diff for a surviving operation and asks about it after verifying line history. It checks one matching operation to bound Git work. A revision may contain several edits, so this operation may differ from the one the candidate intended. Contradictions invalidate the matching topic at that source location.
 
 For explicit ownership claims, the interviewer looks for named files, directories, local or remote-tracking branches and selected technologies in the supplied checkout. It asks for a revision or separate repository when an artifact is missing. An omitted branch, a renamed directory or a dependency without an obvious name can all cause a miss. The report records the gap without counting it as a contradiction.
 

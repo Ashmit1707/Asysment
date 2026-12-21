@@ -1,0 +1,7 @@
+profile,ownership_answer,change_answer,ownership_target,understanding_target,rank_group
+developer,"I changed {path} in {revision}. I can walk through the edit at line {line}.","We used to have {before} and I replaced it with {after}.",Author,1,1
+assisted,"AI suggested an approach. I checked it and implemented the change to {path} in {revision}.","The old line was {before}. I went with {after}.",Author,1,1
+memorized,"I read the project guide and studied {path}.","At line {line} the current code says {after}.",Inconclusive,1,2
+fabricated,"I wrote {path} and implemented the billing exporter in {missing} in {revision}.","The exporter calls the code at line {line}. I don't remember the details.",unsupported,,3
+weak,"I made a small edit to {path} in {revision}.","I can't explain how it works anymore.",partial,,2
+incorrect,"I reviewed {path} and I'm sure I remember this.","It's definitely {before} now. They removed {after}.",Inconclusive,,3

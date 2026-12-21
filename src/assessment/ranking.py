@@ -20,12 +20,17 @@ def rank_reports(job_description, reports):
         required = sum(levels.get(clean(n["quote"]), 0) for n in needs if not n["optional"])
         preferred = sum(levels.get(clean(n["quote"]), 0) for n in needs if n["optional"])
         skills = report["skills"]
-        key = ({"Author": 0, "Inconclusive": 1, "Not Author": 2}[verdict],
-               -required, -level(skills["ownership"]), -preferred,
-               -level(skills["understanding"]), -level(skills["design_reasoning"]))
+        ownership = level(skills["ownership"])
+        understanding = level(skills["understanding"])
+        design = level(skills["design_reasoning"])
+        # A required skill counts twice. Confirmed authorship breaks equal totals.
+        total = 2 * required + preferred + ownership + understanding + design
+        key = (verdict == "Not Author", -total, verdict != "Author", -required, -understanding, -design)
         reason = {"Author": "Ownership corroborated", "Not Author": "Reported non-authorship",
-                  "Inconclusive": "Ownership unresolved, ranked between confirmed and disclaimed ownership"}[verdict]
-        reason += f". Required levels total {required}, preferred {preferred}, ownership {level(skills['ownership']) or 'unassessed'}."
+                  "Inconclusive": "Ownership unresolved, no authorship tie-break credit"}[verdict]
+        reason += (f". Evidence total {total} from required levels {required} (double weight), "
+                   f"preferred {preferred}, ownership {ownership}, understanding {understanding}, "
+                   f"design {design}. Missing evidence contributes zero.")
         strongest_need = max(needs, key=lambda n: levels.get(clean(n["quote"]), 0), default=None)
         if strongest_need and levels.get(clean(strongest_need["quote"]), 0):
             topic = " ".join(strongest_need["quote"].partition(":")[0].split()).rstrip(".")

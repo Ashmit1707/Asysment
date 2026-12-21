@@ -44,7 +44,7 @@ def design_level(turn, mechanisms):
     if not re.search(r"\b(?:memory|time|latency|runtime|storage|space|throughput|cpu|disk|"
                      r"complexity|accuracy|cost|speed|consistency|flexibility|requests?|reads?|writes?)\b", answer):
         return plan
-    for topic, refs in mechanisms.items():
+    for (topic, _, _), refs in mechanisms.items():
         if not any(ref in turn["probe"].evidence for ref in refs if ref["type"] == "code"):
             continue
         names = re.findall(r"[a-z_]\w*", topic.split(" ", 1)[1].casefold())
@@ -70,6 +70,11 @@ def design_level(turn, mechanisms):
     return plan
 
 
+def mechanism_key(probe):
+    code = next((ref for ref in probe.evidence if ref["type"] == "code"), {})
+    return probe.topic, code.get("path"), code.get("start_line")
+
+
 def project_result(project, turns):
     ownership = [t for t in turns if t["probe"].area == "ownership" and grounded(t["evidence"])]
     # A single ambiguous denial, missing commit or failed question cannot disprove credit.
@@ -77,22 +82,20 @@ def project_result(project, turns):
     gaps = list(dict.fromkeys(g for t in ownership for g in t.get("gaps", [])))
     changes = [t for t in ownership if t["status"] == "verified" and not t.get("gaps")]
     mechanisms = {}
-    conflicts = set()
     for turn in turns:
         probe = turn["probe"]
         if not probe.topic or not grounded(turn["evidence"]):
             continue
+        key = mechanism_key(probe)
         if turn["status"] == "contradicted":
-            mechanisms.pop(probe.topic, None)
-            conflicts.add(probe.topic)
+            mechanisms.pop(key, None)
         elif turn["status"] == "verified" and not probe.example:
-            mechanisms[probe.topic] = turn["evidence"]
-            conflicts.discard(probe.topic)
+            mechanisms[key] = turn["evidence"]
 
     skills = {}
     demonstrated = []
     for topic, refs in mechanisms.items():
-        example = next((t for t in turns if t["probe"].example and t["probe"].topic == topic
+        example = next((t for t in turns if t["probe"].example and mechanism_key(t["probe"]) == topic
                         and t["status"] == "verified" and t["turn"] > max(
                             e["turn"] for e in refs if e["type"] == "answer")), None)
         explanation = any(t.get("demonstrated") and t["evidence"] == refs for t in turns)
@@ -120,7 +123,7 @@ def project_result(project, turns):
         design_link = skills["design_reasoning"]
         additional = (design_link["level"] or 0) >= 3 and any(ref in change["evidence"] for ref in design_link["evidence"]
                                                   if ref["type"] == "code")
-        if linked and change["linked_change"] and not conflicts and not gaps and (supplied or additional):
+        if linked and change["linked_change"] and not gaps and (supplied or additional):
             evidence = unique(change["evidence"], linked[0]["evidence"])
             if not supplied:
                 evidence = unique(evidence, design_link["evidence"])

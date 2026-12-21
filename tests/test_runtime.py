@@ -2,6 +2,7 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 from unittest.mock import Mock
 import unittest
+import subprocess
 
 from main import Interviewer
 from tests.fixture import fixture
@@ -13,6 +14,25 @@ from src.intelligence.retrieval import linked, select_operations
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_claim_redirects_to_a_different_changed_file(self):
+        self.start()
+        repo = Path(self.params["repos"][0]["path"])
+        (repo / "shipping.py").write_text("def ship(boxes):\n    if boxes > 4:\n        return True\n")
+        subprocess.run(["git", "add", "shipping.py"], cwd=repo, check=True)
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "Handle large shipments"], cwd=repo, check=True)
+        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+        self.system.start(**self.params)
+        self.assertEqual(self.system.suggest()["evidence"][0]["path"], "inventory.py")
+        reply = self.answer(f"I changed shipping.py in {sha}.")
+        self.assertIn("shipping.py", reply["follow_up"])
+        self.assertEqual(self.system.report()["verdict"], "Inconclusive")
+        self.answer("boxes > 4")
+        self.answer("no")
+        self.assertEqual(self.system.report()["verdict"], "Author")
+        self.answer("quantity < 17", "What condition governs quantity?")
+        self.assertEqual(self.system.report()["verdict"], "Author")
+
     def start(self, guard="quantity >= 17"):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -161,6 +181,22 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(rank(self.params["job_description"], reports),
                          rank(self.params["job_description"], reports[::-1]))
         self.assertEqual(rank(self.params["job_description"], []), {"ranking": []})
+
+    def test_ranking_recognizes_stronger_fit_despite_uncertain_ownership(self):
+        self.start()
+        self.answer(f"I changed inventory.py in {self.sha}.")
+        self.answer("quantity >= 17")
+        self.answer("yes")
+        author = self.system.report()
+        reader = self.system.report()
+        reader["verdict"] = "Inconclusive"
+        reader["skills"]["ownership"] = {"level": None, "evidence": []}
+        for item in reader["job_fit"]:
+            item.update(level=3, evidence=reader["skills"]["understanding"]["evidence"])
+        reports = [dict(candidate="a", report=author), dict(candidate="b", report=reader)]
+        ordered = Interviewer().rank(self.params["job_description"], reports)["ranking"]
+        self.assertEqual([entry["candidate"] for entry in ordered], ["b", "a"])
+        self.assertIn("unresolved", ordered[0]["reason"])
 
     def test_disclaimer_requires_confirmation(self):
         self.start()

@@ -4,6 +4,7 @@ import re
 import subprocess
 
 from src.interview.evaluation import UNCERTAIN
+from src.intelligence.code_analysis import LANGUAGES, operations
 
 
 CLAIM = re.compile(r"\bi (?:wrote|changed|added|fixed|implemented|built|modified|made)\b", re.I)
@@ -18,7 +19,7 @@ def missing_artifacts(root, answer):
     text = " ".join(part for part in re.split(r"(?<=[.!?])\s+|\n", text)
                     if not re.search(r"\b(?:not|never|without|no|didn't|ignore|prompt)\b", part))
     technologies = re.findall(r"\b(?:sqlite|postgresql|mysql|redis|mongodb|kafka|docker|react|django|flask)\b", text)
-    paths = re.findall(r"\b[\w.-]+(?:/[\w.-]+)*\.(?:py|js|java|cpp|cc|ts|go|rs|sql|html|css|tsx)\b", text)
+    paths = re.findall(r"\b[\w.-]+(?:/[\w.-]+)*\.(?:py|js|java|cpp|cc|hpp|h|ts|go|rs|sql|html|css|tsx)\b", text)
     dirs = re.findall(r"\b([\w-]+) (?:sub)?directory\b", text)
     branches = re.findall(r"\bbranch(?:es)? (?:named )?([\w./-]+(?: and [\w./-]+)?)", text)
     frontend = bool(re.search(r"\bfront[- ]?end\b", text))
@@ -73,16 +74,22 @@ def enclosing_function(root, ref, answer):
     return bool(re.search(rf"\b{re.escape(name)}\b", answer.replace(ref["path"], "")))
 
 
-def line_revision(root, ref):
+def line_origin(root, ref):
+    """Blame follows renames and gives the path as it was in the original commit."""
     line = ref["start_line"]
     try:
-        blame = subprocess.run(["git", "-c", f"safe.directory={root}", "blame", "--porcelain",
+        blame = subprocess.run(["git", "-c", f"safe.directory={root}", "-c", "core.quotePath=false",
+                                "blame", "--porcelain",
                                 "-L", f"{line},{line}", "HEAD", "--", ref["path"]],
                                cwd=root, capture_output=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired):
-        return None
+        return None, None
     if blame.returncode == 0:
-        return blame.stdout.partition(b" ")[0].decode("ascii", "replace")
+        output = blame.stdout.decode(errors="replace")
+        for line in output.splitlines():
+            if line.startswith("filename "):
+                return output.partition(" ")[0], line.removeprefix("filename ")
+    return None, None
 
 
 def personal_claim(answer):
@@ -102,6 +109,38 @@ def personal_claim(answer):
                 and not re.search(r"""\b(?:if|suppose|imagine|said|says|claimed|quoted)\s+['"“‘]?i\b|['"“‘]i\b""", text))
 
 
+def claimed_operation(root, project, sha, paths, answer):
+    """Find a surviving operation added by the claimed revision outside the planned topic."""
+    named = [path for path in paths if path in answer and (root / path).suffix in LANGUAGES]
+    if len(named) != 1:
+        return None
+    path = named[0]
+    file = root / path
+    try:
+        if not file.is_file() or not file.resolve().is_relative_to(root.resolve()):
+            return None
+        patch = subprocess.run(["git", "-c", f"safe.directory={root}", "--literal-pathspecs",
+                                "diff", "--no-ext-diff", "--no-textconv", "-U0", sha + "^", sha,
+                                "--", path], cwd=root, capture_output=True, timeout=3)
+        if patch.returncode:
+            return None
+        added = {line[1:] for line in patch.stdout.decode(errors="replace").splitlines()
+                 if line.startswith("+") and not line.startswith("+++")}
+        body = file.read_text(errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    lines = body.split("\n")
+    for number, kind, value in operations(path, body):
+        if lines[number - 1] not in added:
+            continue
+        ref = dict(type="code", repo=project, path=path, start_line=number, end_line=number)
+        if line_origin(root, ref) == (sha, path):
+            return ref, f"{kind} {value}"
+        # Repeated source lines can have different origins. Bound the Git work per turn.
+        break
+    return None
+
+
 def check_change(root, project, changes, refs, answer):
     """Return evidence for a location, never a judgment about who wrote it."""
     if not personal_claim(answer):
@@ -114,16 +153,27 @@ def check_change(root, project, changes, refs, answer):
             return "unclear", "The supplied revision could not be resolved uniquely.", None
         sha = matches[0]
         refs.append(dict(type="commit", repo=project, commit=sha))
-        ref = next((r for r in files if r["path"] in changes[sha]), None)
-        if not ref:
-            return "unclear", "The revision exists. Identify the file and behavior changed.", None
-        return ("verified", f"The revision touches {ref['path']}. Personal authorship remains open.",
-                "revision" if line_revision(root, ref) == sha else None)
+        touched = None
+        for ref in files:
+            origin, path = line_origin(root, ref)
+            if origin == sha and path in changes[sha]:
+                location = path if path == ref["path"] else f"{path} (now {ref['path']})"
+                return "verified", f"The cited line traces to {location} in this revision.", "revision"
+            if ref["path"] in changes[sha]:
+                touched = ref["path"]
+        claimed = claimed_operation(root, project, sha, changes[sha], answer)
+        if claimed:
+            ref, topic = claimed
+            refs[:] = [ref] + [r for r in refs if r["type"] != "code"]
+            return "verified", "The cited operation appears in the change from the parent revision.", "revision", topic
+        if touched:
+            return "verified", f"The revision touches {touched}. Personal authorship remains open.", None
+        return "unclear", "The revision exists. Identify the file and behavior changed.", None
     for ref in files:
         if not enclosing_function(root, ref, answer):
             continue
-        sha = line_revision(root, ref)
-        if ref["path"] in changes.get(sha, ()):
+        sha, path = line_origin(root, ref)
+        if path in changes.get(sha, ()):
             refs.append(dict(type="commit", repo=project, commit=sha))
             return ("verified", "Located the named function and its line history. "
                     "Confirm the claim with a separate behavior check.", "function")
