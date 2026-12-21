@@ -106,6 +106,50 @@ def check_guard_trace(topic, text):
     return "verified", "The trigger and all branch predictions match the cited condition."
 
 
+def edit_detail(edit, answer):
+    """Check a named addition only, leaving consequences and ownership open."""
+    before, after = edit
+    if re.search(r"\b(?:not|never|removed?|dropped?|deleted?|without|avoid|previously|formerly|"
+                 r"old|stop\w*|no|instead of|rather than|\w+n['’]t)\b", answer, re.I):
+        return False
+    words = r"\b[A-Za-z_]\w*\b"
+    added = set(re.findall(words, after)) - set(re.findall(words, before))
+    removed = set(re.findall(words, before)) - set(re.findall(words, after))
+    # Require a direction as well as an identifier unique to the replacement.
+    action = re.search(r"\b(?:add(?:ed|ing)|introduc(?:ed|ing)|pass(?:ed|ing)|"
+                       r"(?:chang|switch|mov)ed\b[^.!?]*?\bto|now uses?)\b", answer, re.I)
+    if not action:
+        return False
+    target = re.match(r"\s+(?:an? |the )?([A-Za-z_]\w*)\b", answer[action.end():])
+    return bool(target and target[1] in added and not set(re.findall(words, answer[action.end():])) & removed)
+
+
+def check_edit(edit, answer):
+    """A quoted patch supports recall of the change, never a worked example."""
+    unclear = "unclear", "Clarify which expression came first and what replaced it."
+    if len(answer) > 800 or UNCERTAIN.search(answer) or re.search(r"\b(?:not|never|didn't)\b", answer, re.I):
+        return unclear
+    before, after = edit
+    if not any(part in answer for part in edit) and edit_detail(edit, answer):
+        return "verified", "The answer identifies an addition in the parent diff. Its effect is unverified."
+    if any(answer.count(part) != 1 for part in edit) or before in after or after in before:
+        return unclear
+    first, second = sorted(edit, key=answer.index)
+    prefix, _, rest = answer.partition(first)
+    between, _, suffix = rest.partition(second)
+    old_first = re.search(r"\b(?:before|originally|used to|old|from|replaced)\b", prefix, re.I)
+    if between.strip() in ("->", "→"):
+        old_first = True
+    new_first = re.search(r"\b(?:now|currently|new)\b", prefix, re.I)
+    if re.search(r"\bnow\b.*\b(?:removed|previously|formerly|before)\b", between, re.I):
+        new_first = True
+    if bool(old_first) == bool(new_first) or re.search(r"\b(?:but|except|or)\b", suffix, re.I):
+        return unclear
+    if bool(old_first) == (first == before):
+        return "verified", "The old and new expressions agree with the parent diff."
+    return "contradicted", "The order of the two expressions is reversed relative to the parent diff."
+
+
 def evaluate(probe, answer):
     """Return a narrow finding, not an authorship verdict or skill level."""
     text = " ".join(answer.lower().split())
@@ -115,6 +159,8 @@ def evaluate(probe, answer):
         return "unclear", "The answer needs an independent technical explanation."
     if probe.trace_guard and "," in text:
         return check_guard_trace(probe.topic, text)
+    if probe.edit:
+        return check_edit(probe.edit, answer)
     if probe.mutation:
         return check_prediction(probe.mutation, text)
     if probe.example:

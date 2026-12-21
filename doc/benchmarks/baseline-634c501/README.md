@@ -1,5 +1,21 @@
 # December 21 checkpoint and December 22 baseline
 
+## Checking a candidate's specific edit
+
+Run `python3 -m tools.check_edit_controls ~/.cache/asysment-dec` from the repository root.
+The [development replay](edit-controls.csv) holds the developer's first ownership answer fixed and varies only
+the next reply. The reader control quotes current code. It does not simulate a separate reader interview.
+
+At `dae7d40` only 3/14 follow-ups cited the requested line. All three accepted both directions of the edit
+because both answers mentioned the current call. With explicit line routing, all 14 reached a matching change.
+The rules recognized 14/14 direct descriptions and 3/14 paraphrases, flagged 14/14 reversed changes
+and credited 0/14 current-code quotations and 0/14 unrelated replies. All 70 verdicts remained Inconclusive.
+These controls informed development and share templates. The six blind projects were excluded.
+
+An experimental Qwen 1.5B check presented each patch in both orders. It gave partial credit to 3/14 paraphrases
+and 3/14 unrelated replies. We removed it. Both final configurations use deterministic edit checks and produced
+the same CSV. The older 36 full interviews and 24 short controls reproduced the history checkpoint results.
+
 ## Follow-up checkpoint after history and ranking changes
 
 The same replay now gives 5/6 direct Author verdicts, 0/6 conversational, 0/6 wrong and 0/6 unclaimed.

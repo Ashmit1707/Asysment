@@ -109,9 +109,9 @@ def personal_claim(answer):
                 and not re.search(r"""\b(?:if|suppose|imagine|said|says|claimed|quoted)\s+['"“‘]?i\b|['"“‘]i\b""", text))
 
 
-def claimed_operation(root, project, sha, paths, answer):
+def claimed_operation(root, project, sha, paths, answer, cited_line):
     """Find a surviving operation added by the claimed revision outside the planned topic."""
-    named = [path for path in paths if path in answer and (root / path).suffix in LANGUAGES]
+    named = [path for path in paths if path in answer and (root / path).suffix in (*LANGUAGES, ".h")]
     if len(named) != 1:
         return None
     path = named[0]
@@ -124,18 +124,36 @@ def claimed_operation(root, project, sha, paths, answer):
                                 "--", path], cwd=root, capture_output=True, timeout=3)
         if patch.returncode:
             return None
-        added = {line[1:] for line in patch.stdout.decode(errors="replace").splitlines()
+        diff = patch.stdout.decode(errors="replace")
+        added = {line[1:] for line in diff.splitlines()
                  if line.startswith("+") and not line.startswith("+++")}
         body = file.read_text(errors="replace")
     except (OSError, subprocess.TimeoutExpired):
         return None
     lines = body.split("\n")
+    if cited_line is not None:
+        number = cited_line
+        if not 1 <= number <= len(lines):
+            return None
+        current = lines[number - 1]
+        ref = dict(type="code", repo=project, path=path, start_line=number, end_line=number)
+        if current not in added or line_origin(root, ref) != (sha, path):
+            return None
+        # Only pair a unique one-line replacement. A larger hunk can mix independent edits.
+        hunks = re.split(r"(?m)^@@ .*?@@[^\n]*\n", diff)[1:]
+        pairs = [h.splitlines() for h in hunks if "+" + current in h.splitlines()]
+        if len(pairs) == 1 and len(pairs[0]) == 2 and pairs[0][0].startswith("-"):
+            before, after = pairs[0][0][1:].strip(), current.strip()
+            if before and after and before != after and max(len(before), len(after)) <= 240:
+                return ref, "edit replacement", (before, after)
     for number, kind, value in operations(path, body):
+        if cited_line is not None and number != cited_line:
+            continue
         if lines[number - 1] not in added:
             continue
         ref = dict(type="code", repo=project, path=path, start_line=number, end_line=number)
         if line_origin(root, ref) == (sha, path):
-            return ref, f"{kind} {value}"
+            return ref, f"{kind} {value}", ()
         # Repeated source lines can have different origins. Bound the Git work per turn.
         break
     return None
@@ -153,6 +171,12 @@ def check_change(root, project, changes, refs, answer):
             return "unclear", "The supplied revision could not be resolved uniquely.", None
         sha = matches[0]
         refs.append(dict(type="commit", repo=project, commit=sha))
+        cited = re.findall(r"\bline\s+#?(\d{1,8})\b", answer, re.I)
+        if len(cited) > 1:
+            return "unclear", "Which single changed line should we examine first?", None
+        cited_line = int(cited[0]) if cited else None
+        if cited_line is not None:
+            files = [r for r in files if cited_line == r["start_line"]]
         touched = None
         for ref in files:
             origin, path = line_origin(root, ref)
@@ -161,11 +185,11 @@ def check_change(root, project, changes, refs, answer):
                 return "verified", f"The cited line traces to {location} in this revision.", "revision"
             if ref["path"] in changes[sha]:
                 touched = ref["path"]
-        claimed = claimed_operation(root, project, sha, changes[sha], answer)
+        claimed = claimed_operation(root, project, sha, changes[sha], answer, cited_line)
         if claimed:
-            ref, topic = claimed
+            ref, topic, edit = claimed
             refs[:] = [ref] + [r for r in refs if r["type"] != "code"]
-            return "verified", "The cited operation appears in the change from the parent revision.", "revision", topic
+            return "verified", "The cited line appears in the change from the parent revision.", "revision", (topic, edit)
         if touched:
             return "verified", f"The revision touches {touched}. Personal authorship remains open.", None
         return "unclear", "The revision exists. Identify the file and behavior changed.", None

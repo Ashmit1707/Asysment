@@ -82,7 +82,7 @@ class Conversation:
         self.pending = None
         turn = len(self.turns) + 1
         status, assessment = evaluate(probe, candidate_answer)
-        if status == "unclear" and not (probe.trace_guard and "," in candidate_answer):
+        if status == "unclear" and not probe.edit and not (probe.trace_guard and "," in candidate_answer):
             # Ambiguous guards get one source-grounded review, never a model-supplied operator.
             semantic = interpret(probe, candidate_answer, None if boundary(probe.topic) else self.model)
             if semantic:
@@ -141,10 +141,15 @@ class Conversation:
                 assessment += " Not located in the supplied checkout: " + ", ".join(gaps) + "."
             elif match and topics and turn < LIMIT:
                 ref = refs[0]
-                question = f"{probe.project} ({ref['path']}): line {ref['start_line']}: {topic_prompt(topics[0])}"
+                topic, edit = topics[0]
+                task = ("What changed here compared with the parent revision? Describe the old and new behavior."
+                        if edit else topic_prompt(topic))
+                question = f"{probe.project} ({ref['path']}): line {ref['start_line']}: {task}"
                 follow = Probe(probe.project, "understanding", question,
-                               "Check the operation added in the claimed revision.", (ref,), topics[0])
-                self.probes.append(follow)
+                               "Check the operation added in the claimed revision.",
+                               tuple(r for r in refs if r["type"] in ("code", "commit")), topic, edit=edit)
+                if not edit:
+                    self.probes.append(follow)
                 self.remaining.insert(0, follow)
         change = changed_answer(self.turns, probe, candidate_answer, status)
         if change:
@@ -197,6 +202,7 @@ class Conversation:
                            "job_fit": "What exact input and expected result would you put in the regression test?",
                            "understanding": "Which function and input demonstrate that behavior?"}
                 prompt = {
+                    "edit": "Show the old expression -> new expression. What did that change for a caller?",
                     "call": "What input would you give this call, and what observable result would you expect?",
                     "branch": "What comparison operator and threshold appear in the guard?",
                     "flag": "Which flag is checked, and must it be true or false?",

@@ -254,6 +254,12 @@ def review_answer(probe, answer, refs, code, model, status, getter=None):
         missing = "Check the trigger and each prediction in the requested order."
     if status == "contradicted":
         grade, confidence = "incorrect", "high"
+    elif probe.edit:
+        missing = "Explain the effect on a specific input or caller."
+        if status == "verified":
+            grade, confidence = "partial", "high"
+        else:
+            missing = "Identify the previous expression and its replacement."
     elif probe.trace_guard and status == "verified" and "," not in text:
         grade, confidence = "partial", "high"
         missing = "The condition matches. The requested predictions are missing."
