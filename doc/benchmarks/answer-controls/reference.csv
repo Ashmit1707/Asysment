@@ -1,0 +1,15 @@
+repo,path,line,source,direct,conversational,wrong,example
+pypa/packaging,src/packaging/tags.py,452,if not python_version:,python_version is falsy,It falls back to the runtime version whenever python_version has a false truth value.,python_version is truthy,yes
+pallets/itsdangerous,src/itsdangerous/serializer.py,260,if is_text:,is_text is truthy,We decode the payload on this path only when is_text evaluates to true.,is_text is falsy,no
+google/uuid,time.go,60,if clockSeq == 0 {,clockSeq == 0,We set the clock sequence here only if clockSeq is zero.,clockSeq != 0,yes
+fsnotify/fsnotify,backend_inotify.go,379,if n == 0 {,n == 0,This inner check specifically looks for a read of exactly zero bytes.,n != 0,yes
+spf13/pflag,flag.go,708,if w <= 0 {,w <= 0,We take that path for a negative w or a w of zero.,w < 0,yes
+julienschmidt/httprouter,path.go,79,if w > 1 {,w > 1,We only backtrack here when w is greater than one.,w >= 1,no
+BurntSushi/byteorder,src/io.rs,1099,self.write_all(&[n]),It calls write_all. It tries to write the entire one-byte slice containing n.,The writer uses write_all to send the single byte n in full or report an error.,It calls read_exact.,With n set to 65 a successful write_all puts one byte 0x41 in the writer.
+dtolnay/itoa,src/lib.rs,174,if self < 0 {,self < 0,We reserve room for the minus sign only for strictly negative values of self.,self <= 0,no
+sindresorhus/p-limit,scripts/benchmarker.js,19,if (ms < 1000) {,ms < 1000,We stay in milliseconds for durations strictly below 1000 milliseconds.,ms <= 1000,no
+tj/commander.js,lib/command.js,63,"writeOut: (str) => process.stdout.write(str),",It calls process.stdout.write to write str to standard output.,The callback passes the supplied string to the write method on stdout.,It calls readFile.,Passing hello to process.stdout.write sends hello to standard output without adding a newline.
+expressjs/cors,lib/index.js,20,if (Array.isArray(allowedOrigin)) {,It calls Array.isArray to test whether allowedOrigin is an array.,The isArray method on Array checks if allowedOrigin is an array.,It calls isOriginAllowed.,Array.isArray returns true for an empty array.
+sindresorhus/ky,source/utils/body.ts,94,if (percent >= 1) {,percent >= 1,The guard triggers once percent reaches or exceeds one.,percent > 1,yes
+colinhacks/zod,packages/zod/src/v4/core/checks.ts,301,if (input > 0) {,input > 0,Inside the outer check this path requires a strictly positive input.,input >= 0,no
+apache/commons-codec,src/main/java/org/apache/commons/codec/digest/GitIdentifiers.java,153,if (diff != 0) {,diff != 0,The function returns here whenever diff is nonzero.,diff == 0,no
