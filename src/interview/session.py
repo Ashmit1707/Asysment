@@ -5,13 +5,40 @@ import re
 
 from src.ingestion.repository import commit_index
 from src.interview.questions import Probe, make_probes, override, boundary, changed_guard
-from src.interview.evaluation import evaluate, disclaims_project
+from src.interview.evaluation import evaluate, disclaims_project, prediction
 from src.interview.semantic import interpret
 from src.interview.context import getter_definition, measurement_plan, missing_delimiter, review_answer, source_window
 from src.interview.ownership import check_change, missing_artifacts
 from src.inference.local import configured
 
 LIMIT = 10
+
+
+def changed_answer(turns, probe, answer, status):
+    """Link comparable claims only. A wrong prediction about edited code can stand alone."""
+    if probe.mutation:
+        if status == "contradicted" and probe.boundary_turn:
+            value, actual, predicted = prediction(probe.mutation, answer)
+            bound = probe.mutation[3]
+            if value == ("" if bound is None else bound) and predicted[0] != actual[0]:
+                return turns[probe.boundary_turn - 1], "The prediction for the original code conflicts with"
+        return None
+    denial = probe.area == "ownership" and disclaims_project(answer)
+    for prior in reversed(turns):
+        previous = prior["probe"]
+        if previous.project != probe.project:
+            continue
+        if probe.area == previous.area == "ownership":
+            if not probe.evidence or not previous.evidence:
+                continue
+            if (denial and prior["status"] == "verified") or (status == "verified" and disclaims_project(prior["answer"])):
+                return prior, "The scope of the claimed contribution conflicts with"
+        elif (probe.topic and previous.topic == probe.topic and previous.evidence[:1] == probe.evidence[:1]
+              and prior["status"] in ("verified", "contradicted")):
+            if status in ("verified", "contradicted") and status != prior["status"]:
+                return prior, "This corrects" if status == "verified" else "This conflicts with"
+            break
+    return None
 
 
 class Conversation:
@@ -110,19 +137,19 @@ class Conversation:
             if gaps:
                 status, linked_change = "unclear", None
                 assessment += " Not located in the supplied checkout: " + ", ".join(gaps) + "."
+        change = changed_answer(self.turns, probe, candidate_answer, status)
+        if change:
+            previous, message = change
+            refs.extend(r for r in previous["evidence"] if r["type"] == "answer" and r["turn"] == previous["turn"])
+            assessment += f" {message} the answer on turn {previous['turn']}."
         if candidate_answer.strip():
             refs.append({"type": "answer", "turn": turn, "quote": candidate_answer})
-        previous = next((t for t in reversed(self.turns) if probe.topic and not probe.example and
-                         t["probe"].project == probe.project and t["probe"].topic == probe.topic and
-                         t["status"] in ("verified", "contradicted")), None)
-        if previous and status in ("verified", "contradicted") and status != previous["status"]:
-            refs.extend(r for r in previous["evidence"] if r["type"] == "answer" and r["turn"] == previous["turn"])
-            assessment += f" This changes the explanation given on turn {previous['turn']}."
         self.turns.append(dict(turn=turn, probe=probe, answer=candidate_answer,
                                status=status, assessment=assessment, evidence=refs, linked_change=linked_change,
-                               review=review, demonstrated=demonstrated, measured=measured, gaps=gaps))
+                               review=review, demonstrated=demonstrated, measured=measured, gaps=gaps,
+                               related_turn=change[0]["turn"] if change else None))
         if probe.example and status == "verified" and turn < LIMIT:
-            change = changed_guard(probe)
+            change = changed_guard(probe, turn)
             if change and not any(p.mutation and p.project == probe.project
                                   for p in self.remaining + [t["probe"] for t in self.turns]):
                 # Spend a repeat topic's slot only after each planned project area.

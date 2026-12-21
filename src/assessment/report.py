@@ -207,6 +207,9 @@ def make_report(brief, turns, needs):
     for t in turns:
         if t["probe"].mutation:
             summary.append(f"Turn {t['turn']} ({t['probe'].project}) regression case: {t['review']['grade']}.")
+        if t.get("related_turn"):
+            action = "corrects" if t["status"] == "verified" and t["probe"].topic else "conflicts with"
+            summary.append(f"Turn {t['turn']} {action} turn {t['related_turn']}.")
     for label, group in [("Unassessed", [a for a in missing if a not in attempted]),
                          ("Asked, insufficient evidence", [a for a in missing if a in attempted])]:
         if group:

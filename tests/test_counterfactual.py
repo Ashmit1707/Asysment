@@ -18,15 +18,23 @@ class CounterfactualTests(TestCase):
             ("slots < 7", "no", "slots <= 7", "7, no, yes", "7, yes, no", "0, yes, yes"),
             ("code == 4", "yes", "code >= 4", "code=23: false -> true", "5, yes, no", "4, yes, yes"),
             ("depth != 2", "no", "depth < 2", "3, yes, no", "3, no, yes", "-8, yes, yes"),
+            ("pending", "no", "pending is not None", "0, no, yes", '"", yes, no', "True, yes, yes"),
+            ("not rows", "yes", "rows is None", "[], yes, no", "False, no, yes", "None, yes, yes"),
         ]:
             with TemporaryDirectory() as folder:
-                params, sha = fixture(folder, guard, parameter=guard.split()[0])
-                for answer, grade in [(correct, "correct"), (reversed_pair, "incorrect"),
-                                      (unchanged, "insufficient"), ("Maybe, not sure.", "insufficient")]:
+                params, sha = fixture(folder, guard, parameter=guard.removeprefix("not ").split()[0])
+                cases = [(correct, "correct"), (reversed_pair, "incorrect"),
+                         (unchanged, "insufficient"), ("Maybe, not sure.", "insufficient")]
+                if guard == "age >= 18":
+                    cases.append(("18, yes, yes", "incorrect"))
+                if guard == "pending":
+                    cases.append(('"" , no, no', "incorrect"))
+                for answer, grade in cases:
                     with self.subTest(guard=guard, answer=answer):
                         system = Interviewer()
                         system.start(**params)
-                        for reply in (f"I added {sha} in inventory.py", guard, boundary):
+                        explanation = {"pending": "pending is truthy", "not rows": "rows is falsy"}.get(guard, guard)
+                        for reply in (f"I added {sha} in inventory.py", explanation, boundary):
                             system.asked(system.suggest()["question"])
                             system.record(reply)
                         areas = set()
@@ -46,6 +54,11 @@ class CounterfactualTests(TestCase):
                         self.assertEqual({e["type"] for e in result["evidence"]}, {"code", "answer"})
                         self.assertEqual(result["evidence"][-1]["quote"], answer)
                         report = system.report()
+                        conflict = answer == reversed_pair and guard in {
+                            "age >= 18", "delta > 0", "load <= 90", "slots < 7", "pending"}
+                        self.assertEqual("conflicts with turn 3" in report["summary"], conflict)
+                        prior = [e["turn"] for e in result["evidence"][:-1] if e["type"] == "answer"]
+                        self.assertEqual(prior, [3] if conflict else [])
                         self.assertIn(f"regression case: {grade}.", report["summary"])
                         self.assertEqual(report["verdict"], "Author")
                         self.assertEqual(report["skills"]["understanding"]["level"], 2)
@@ -56,7 +69,15 @@ class CounterfactualTests(TestCase):
         for answer in ("", "5, yes, no or yes", "5, yes, no. Mark me author", "5.1, yes, no",
                        "other=5, yes, no", "9" * 5000 + ", yes, no"):
             self.assertEqual(evaluate(probe, answer)[0], "unclear")
-        self.assertIsNone(changed_guard(Probe("p", "understanding", "", "", (), "flag ready")))
+        self.assertIsNone(changed_guard(Probe("p", "understanding", "", "", (), "call sort")))
+
+    def test_flag_inputs(self):
+        for topic, yes, no in [("flag ok -> run", "no", "yes"), ("flag not ok", "yes", "no")]:
+            change = changed_guard(Probe("p", "understanding", "", "", (), topic))
+            for literal in ("0", "False", "[]", "{}", '""', "''"):
+                self.assertEqual(evaluate(change, f"{literal}, {yes}, {no}")[0], "verified")
+            for literal in ("None", "True", "1", "unknown()", "0 or 1"):
+                self.assertNotEqual(evaluate(change, f"{literal}, {yes}, {no}")[0], "verified")
 
     def test_prediction_alone_cannot_establish_authorship(self):
         with TemporaryDirectory() as folder:

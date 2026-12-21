@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from src.intelligence.code_analysis import TOPIC_PREFIXES
 
 INTEGER_GUARD = re.compile(r"branch (\w+)\s*(>=|<=|==|!=|<|>)\s*(\d+)")
+FLAG_GUARD = re.compile(r"flag (not )?(\w+)(?: -> \w+)?")
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class Probe:
     example: bool = False
     choices: tuple = ()
     mutation: tuple = ()
+    boundary_turn: int = 0
 
     def public(self):
         return dict(project=self.project, area=self.area, question=self.question,
@@ -43,7 +45,7 @@ def prompt(topic):
 
 def boundary(topic):
     """Check one concrete input for a simple guard."""
-    flag = re.fullmatch(r"flag (not )?(\w+)(?: -> \w+)?", topic)
+    flag = FLAG_GUARD.fullmatch(topic)
     if flag:
         return f"If {flag[2]} is an empty string, does this branch run?", bool(flag[1])
     match = INTEGER_GUARD.fullmatch(topic)
@@ -53,20 +55,31 @@ def boundary(topic):
     return f"If {variable} equals {number}, does this branch run?", op in ("==", ">=", "<=")
 
 
-def changed_guard(probe):
+def changed_guard(probe, turn=0):
     match = INTEGER_GUARD.fullmatch(probe.topic)
-    if not match or len(match[3]) > 100:
+    flag = FLAG_GUARD.fullmatch(probe.topic)
+    if flag:
+        name = flag[2]
+        old = f"not {name}" if flag[1] else name
+        new = f"{name} is None" if flag[1] else f"{name} is not None"
+        bound = None
+        inputs = 'one Python value from None, False, True, 0, 1, "", [] or {}'
+        change = f"if {old}: changes to if {new}:"
+    elif match and len(match[3]) <= 100:
+        name, old, number = match.groups()
+        new = {">=": ">", ">": ">=", "<=": "<", "<": "<=", "==": ">=", "!=": "<"}[old]
+        bound = int(number)
+        inputs = "an integer"
+        change = f"{name} {old} {number} changes to {name} {new} {number}"
+    else:
         return None
-    name, old, number = match.groups()
-    new = {">=": ">", ">": ">=", "<=": "<", "<": "<=", "==": ">=", "!=": "<"}[old]
     # An empty source topic keeps hypothetical predictions out of ownership conflicts.
     return Probe(probe.project, "understanding",
-                 f"{probe.project}: Suppose {name} {old} {number} changes to {name} {new} {number}. "
-                 "Choose an integer that changes whether the branch runs. "
-                 "Reply with the integer, then yes/no before and yes/no after, separated by commas.",
+                 f"{probe.project}: Suppose {change}. Choose {inputs} that changes whether the branch runs. "
+                 "Reply with the value, then yes/no before and yes/no after, separated by commas.",
                  "Check whether the candidate can design a regression case for a changed condition.",
                  tuple(r for r in probe.evidence if r["type"] == "code"),
-                 retry=True, mutation=(name, old, new, int(number)))
+                 retry=True, mutation=(name, old, new, bound), boundary_turn=turn)
 
 
 def make_probes(projects):
@@ -166,6 +179,14 @@ def override(question, probes, proposed):
     base = next((p for p in pool if p.project == proposed.project), pool[0]) if proposed else pool[0]
     if ownership:
         area = "ownership"
+        if not candidates:
+            # A named file can ground a contribution question without a symbol.
+            matches = [p for p in pool if p.area == "ownership" and (named or any(
+                ref["type"] == "code" and re.search(
+                    r"(?<![\w./])" + re.escape(ref["path"].casefold()) + r"(?![\w/])", q)
+                for ref in p.evidence))]
+            if len(matches) == 1:
+                return replace(matches[0], question=question)
     elif re.search(r"\b(?:why|alternative|trade.?off|instead)\b", q):
         area = "design_reasoning"
     elif re.search(r"\b(?:test|debug|build|job)\w*\b", q):

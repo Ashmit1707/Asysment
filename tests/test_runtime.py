@@ -113,7 +113,40 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(self.system.notes()["contradicted"])
         refs = self.answer("quantity >= 17")["evidence"]
         self.assertEqual({e["turn"] for e in refs if e["type"] == "answer"}, {1, 2})
+        self.assertIn("Turn 2 corrects turn 1", self.system.report()["summary"])
         self.assertEqual(self.system.suggest()["area"], "ownership")
+
+    def test_conflicting_boundary_cites_explanation(self):
+        self.start()
+        self.answer("quantity >= 17", "What condition governs quantity?")
+        reply = self.answer("no")
+        self.assertEqual([r["turn"] for r in reply["evidence"] if r["type"] == "answer"], [1, 2])
+        self.assertIn("Turn 2 conflicts with turn 1", self.system.report()["summary"])
+
+    def test_contribution_then_denial(self):
+        self.start()
+        self.answer(f"I changed inventory.py in {self.sha}.")
+        self.answer("quantity >= 17")
+        self.answer("yes")
+        self.assertEqual(self.system.report()["verdict"], "Author")
+        self.answer("I did not work on this project.", "What did you personally contribute to inventory.py?")
+        report = self.system.report()
+        self.assertIn("Turn 4 conflicts with turn 1", report["summary"])
+        self.assertEqual(report["verdict"], "Inconclusive")
+
+    def test_conflicts_are_project_specific(self):
+        self.start()
+        with TemporaryDirectory() as folder:
+            other, _ = fixture(folder)
+            repo = dict(other["repos"][0], name="shipping", url="https://example.org/shipping")
+            self.params["repos"].append(repo)
+            self.params["build_results"].append(dict(other["build_results"][0], repo="shipping"))
+            self.system.start(**self.params)
+            self.answer(f"I changed inventory.py in {self.sha}.", "What did you personally add to warehouse?")
+            self.answer("I did not work on this project.", "What did you personally add to shipping?")
+            self.assertEqual([t["probe"].project for t in self.system.turns], ["warehouse", "shipping"])
+            self.assertEqual(self.system.turns[0]["status"], "verified")
+            self.assertNotIn("conflicts", self.system.report()["summary"])
 
     def test_ranking(self):
         self.start()

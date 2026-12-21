@@ -39,19 +39,36 @@ def normalize_predicate(probe, text):
     return text
 
 
-def check_prediction(mutation, text):
+def prediction(mutation, text):
     name, old, new, bound = mutation
-    match = re.fullmatch(rf"(?:{re.escape(name.lower())}\s*=\s*)?([+-]?[0-9]{{1,100}})\s*[:,]\s*"
-                         r"(yes|no|true|false)\s*(?:,|->|→)\s*(yes|no|true|false)\.?", text)
+    literal = r"""none|false|true|0|1|""|''|\[\]|\{\}""" if bound is None else r"[+-]?[0-9]{1,100}"
+    match = re.fullmatch(rf"(?:{re.escape(name.lower())}\s*=\s*)?({literal})\s*[:,]\s*"
+                         r"(yes|no|true|false)\s*(?:,|->|→)\s*(yes|no|true|false)\.?", text.lower().strip())
     if not match:
-        return "unclear", "Give one integer and two comma-separated yes/no predictions in before, after order."
-    value = int(match[1])
-    compare = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge,
-               "==": operator.eq, "!=": operator.ne}
-    actual = [compare[op](value, bound) for op in (old, new)]
+        return None
+    if bound is None:
+        value = {"none": None, "false": False, "true": True, "0": 0, "1": 1,
+                 '""': "", "''": "", "[]": [], "{}": {}}[match[1]]
+        actual = [bool(value), value is not None] if old == name else [not value, value is None]
+    else:
+        value = int(match[1])
+        compare = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge,
+                   "==": operator.eq, "!=": operator.ne}
+        actual = [compare[op](value, bound) for op in (old, new)]
     predicted = [word in ("yes", "true") for word in match.groups()[1:]]
+    return value, actual, predicted
+
+
+def check_prediction(mutation, text):
+    result = prediction(mutation, text)
+    if not result:
+        return "unclear", "Give one value and two comma-separated yes/no predictions in before, after order."
+    value, actual, predicted = result
+    name, old, new, bound = mutation
+    if bound is not None:
+        old, new = f"{old} {bound}", f"{new} {bound}"
     effects = ["runs" if outcome else "skips" for outcome in actual]
-    detail = f"At {name} = {value}, the branch {effects[0]} with {old} {bound} and {effects[1]} with {new} {bound}."
+    detail = f"At {name} = {value!r}, the branch {effects[0]} with {old} and {effects[1]} with {new}."
     if predicted != actual:
         return "contradicted", "Incorrect prediction for the hypothetical change. " + detail
     if actual[0] == actual[1]:
