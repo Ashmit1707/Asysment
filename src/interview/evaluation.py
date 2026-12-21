@@ -29,6 +29,15 @@ def disclaims_project(answer):
         " ".join(answer.lower().split())))
 
 
+def normalize_predicate(probe, text):
+    """Strip formatting and only the cited line number, leaving other numbers intact."""
+    text = text.replace("\x60", "").replace(r"\u003c", "<").replace(r"\u003e", ">")
+    for ref in probe.evidence:
+        if ref.get("type") == "code" and "start_line" in ref:
+            return re.sub(rf"\b(?:on |at |in )?line\s+{ref['start_line']}\b\s*", "", text).strip()
+    return text
+
+
 def evaluate(probe, answer):
     """Return a narrow finding, not an authorship verdict or skill level."""
     text = " ".join(answer.lower().split())
@@ -64,16 +73,15 @@ def evaluate(probe, answer):
         return "unclear", "The proposed behavior needs a reproducible check."
     kind, value = probe.topic.split(" ", 1)
     if kind in ("branch", "flag") and not UNCERTAIN.search(text):
-        text = text.replace("\x60", "")
-        for ref in probe.evidence:
-            if ref.get("type") == "code" and "start_line" in ref:
-                text = re.sub(rf"\bline\s+{ref['start_line']}\b", "the cited line", text)
-                break
+        text = normalize_predicate(probe, text)
         if kind == "flag":
             test = value.partition(" -> ")[0].casefold()
-            state = re.fullmatch(r"(?:(?:(?:this|the) branch runs )?(?:if|when) )?(\w+) is "
-                                 r"(truthy|falsy|true|false|empty|not empty|nonempty|non-empty)\.?", text)
+            state = re.match(r"(?:(?:(?:this|the) branch runs )?(?:if|when) )?(\w+) is "
+                             r"(truthy|falsy|true|false|empty|not empty|nonempty|non-empty)(?:[.!]|$)", text)
             if state and state[1] == test.split()[-1]:
+                rest = text[state.end():].replace(f"if {test}:", "")
+                if re.search(r"\b(?:never|true|false|truthy|falsy|non-?empty|instead|unless|but|not)\b", rest):
+                    return "unclear", "Clarify the required flag state."
                 falsy = state[2] in ("false", "falsy", "empty")
                 if falsy == test.startswith("not "):
                     return "verified", "The stated trigger agrees with the flag condition."
@@ -81,8 +89,11 @@ def evaluate(probe, answer):
     if UNCERTAIN.search(text) or re.search(r"\b(?:not|never|no|\w+n['’]t|without)\b", text):
         return "unclear", "Confirm the actual behavior with an example."
     if kind == "call":
-        named = re.fullmatch(r"(?:it|this line|the code) calls (\w+)\.?[!]?", text)
-        if named and named[1] != value.casefold() and probe.question.endswith(prompt(probe.topic)):
+        statement = text.replace("\x60", "").split(". ")[0]
+        named = re.fullmatch(r"(?:it|this line|the code) calls (\w+)[.!]?", statement) or re.fullmatch(
+            r"the (?:function|method) ((?:\w+\.)*\w+)(?:\([^()]*\))? is called(?: here)?[.!]?", statement)
+        if (named and named[1].split(".")[-1] != value.casefold() and
+                not re.search(rf"\b{re.escape(value.casefold())}\b", text) and probe.question.endswith(prompt(probe.topic))):
             return "contradicted", f"The cited call is {value}. Check the function name."
         if " or " in text:
             return "unclear", "Ask which call actually runs."

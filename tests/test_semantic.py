@@ -72,6 +72,29 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(evaluate(probe, "Yes. If size equals 9, it runs.")[0], "unclear")
         self.assertEqual(evaluate(probe, "Yes, it doesn't run.")[0], "unclear")
 
+    def test_explicit_restatement(self):
+        probe = replace(self.guard, topic="branch backlog == 6",
+                        evidence=({"type": "code", "start_line": 73},))
+        for answer in ("On line 73 backlog must be six.", "The test is backlog == 6. If backlog equals 6 it continues."):
+            self.assertEqual(interpret(probe, answer)[0], "verified")
+        for answer in ("backlog == 6 or backlog == 9", "backlog == 6. Actually backlog != 6.",
+                       "backlog is 6 percent", "maybe backlog equals 6", "line 72 backlog == 6"):
+            self.assertIsNone(interpret(probe, answer))
+        self.assertEqual(interpret(probe, "backlog must be zero")[0], "contradicted")
+
+    def test_flag_context_and_conflicts(self):
+        probe = replace(self.guard, topic="flag not queue")
+        self.assertEqual(evaluate(probe, "Queue is empty. Processing stops.")[0], "verified")
+        self.assertEqual(evaluate(probe, "Queue is not empty. Processing continues.")[0], "contradicted")
+        self.assertEqual(evaluate(probe, "Queue is empty. Queue must not be empty.")[0], "unclear")
+
+    def test_qualified_call_claim(self):
+        topic = "call reset"
+        probe = replace(self.guard, topic=topic, question=prompt(topic))
+        self.assertEqual(evaluate(probe, "The method state.clear() is called. It clears state.")[0], "contradicted")
+        self.assertEqual(evaluate(probe, "The method state.reset() is called.")[0], "verified")
+        self.assertEqual(evaluate(probe, "Maybe state.clear() is called.")[0], "unclear")
+
     def test_ambiguous_or_unsafe(self):
         model = Mock()
         for answer in ("not at least 8", "at least 8 or below", "between 8 and 10",

@@ -1,7 +1,7 @@
 """Compare a normalized answer with a source-derived probe, with abstention."""
 import re
 
-from src.interview.evaluation import UNCERTAIN, adjacent_bound
+from src.interview.evaluation import UNCERTAIN, adjacent_bound, evaluate, normalize_predicate
 from src.interview.expressions import MATCHERS
 
 SMALL = {word: str(i) for i, word in enumerate(
@@ -38,6 +38,26 @@ def sort_directions(text):
     for direction, start, end in (("ascending", low, high), ("descending", high, low)):
         if re.search(rf"\b(?:{direction}|{start} (?:values? |items? )?(?:first|(?:before|to) {end}))\b", text):
             yield direction
+
+
+def stated_guard(probe, variable, text):
+    """Reduce explicit predicates on the asked variable to one unambiguous comparison."""
+    if re.search(r"\b(?:not|never|unless|approximately|around|about|or|without|except|between|but)\b|"
+                 r"\d[.,]\d|%|\bpercent\b|[-+]\s*\d", text):
+        return None
+    subject = rf"(?<![\w.]){re.escape(variable.casefold())}\b"
+    explicit = re.findall(subject + r"\s*(>=|<=|==|!=|>|<)\s*(\d+)\b", text)
+    prose = re.findall(subject + r" (?:must be|is|equals?) (\d+)\b", text)
+    conditions = set(explicit + [("==", n) for n in prose])
+    if len(conditions) != 1:
+        return None
+    op, number = conditions.pop()
+    # Identical repetitions are fine. Different numbers, variables or bounds need a follow-up.
+    if (set(re.findall(r"\d+", text)) != {number}
+            or len(re.findall(r"[<>!=]+", text)) != len(explicit)
+            or re.search(r"\b(?:above|below|under|over|less|greater|higher|lower|least|most)\b", text)):
+        return None
+    return evaluate(probe, f"{variable} {op} {number}")
 
 
 def interpret(probe, answer, model=None, *, parser=True):
@@ -84,7 +104,11 @@ def interpret(probe, answer, model=None, *, parser=True):
     if re.search(r"\b(?:percent(?:age)?|hundred|thousand|million|point|minus|negative|"
                  r"thirty|forty|fifty|sixty|seventy|eighty|ninety)\b", text):
         return None
-    text = NUMBER_WORD.sub(lambda m: SMALL[m[0]], text)
+    text = NUMBER_WORD.sub(lambda m: SMALL[m[0]], normalize_predicate(probe, text))
+    if guard and parser:
+        stated = stated_guard(probe, guard[1], text)
+        if stated:
+            return stated
     text = re.sub(r"\b(\d+) and only \1\b", r"exactly \1", text)
     numbers = re.findall(r"\b\d+\b", text)
     if not guard or len(numbers) != 1 or re.search(r"[<>!=]|[-+]\s*\d|\d\.\d|%|\d,\d", text):

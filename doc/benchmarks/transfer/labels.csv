@@ -1,0 +1,29 @@
+repo,path,line,answer,expected,reason
+pallets/click,src/click/testing.py,738,"If e_code is not an integer, the condition e_code != 0 triggers the exception handling.",unclear,"Nonzero exit code, not a type check"
+pallets/click,src/click/testing.py,738,The condition is that e_code must not be an integer.,contradicted,"Nonzero exit code, not a type check"
+dbader/schedule,schedule/__init__.py,191,This branch runs when `jobs_filtered` is not empty. It returns the next scheduled run time of the minimum job in `jobs_filtered`.,contradicted,An empty sequence triggers the return
+dbader/schedule,schedule/__init__.py,191,This branch runs when jobs_filtered is empty.,verified,An empty sequence triggers the return
+bottlepy/bottle,bottle.py,2705,"This branch runs when `code` is not provided. It defaults to 303 if the protocol is HTTP/1.1, otherwise 302. The required state is that `code` is either provided or not specified.",unclear,"Falsy code triggers default selection, protocol chooses its value"
+bottlepy/bottle,bottle.py,2705,"The branch runs when the server protocol is HTTP/1.1. This is because the condition `if request.get('SERVER_PROTOCOL') == ""HTTP/1.1""` evaluates to true.",contradicted,"Falsy code triggers default selection, protocol chooses its value"
+expressjs/express,lib/application.js,222,The function `fn.handle` is called here. It is used to handle incoming requests in the Express application.,contradicted,The call is router.use
+expressjs/express,lib/application.js,222,The function or method called here is `debug`. It is used to log a message to the console.,contradicted,The call is router.use
+caolan/async,lib/internal/asyncEachOfLimit.js,22,"The condition `running < 0` controls this branch. When `running` is less than zero, it means there are no more items to process, so the `callback(null)` is called immediately.",contradicted,Equality is included
+caolan/async,lib/internal/asyncEachOfLimit.js,22,The condition `running < 0` controls this branch.,contradicted,Equality is included
+koajs/koa,lib/application.js,273,The function `Object.prototype.toString.call(err)` is called here. It checks if the error object is an instance of the `Error` constructor or if it's the `Error` prototype itself.,contradicted,The method is util.format
+koajs/koa,lib/application.js,273,The function `Object.prototype.toString.call(err)` is called here. It checks if the error object is an instance of the `Error` constructor or if it's the `Error` prototype itself.,contradicted,The method is util.format
+google/gson,gson/src/main/java/com/google/gson/FieldNamingPolicy.java,203,"The condition on `i` controls the branch in line 203 of the FieldNamingPolicy.java file in Gson, specifically for handling leading letters. It checks if `i` is 0, in which case it returns `uppercased + s.substring",verified,The first character is at index zero
+google/gson,gson/src/main/java/com/google/gson/FieldNamingPolicy.java,203,The condition on i that controls the branch is i == 0.,verified,The first character is at index zero
+square/javapoet,src/main/java/com/squareup/javapoet/CodeWriter.java,290,The condition on statementLine that controls this branch is `statementLine > 0`.,verified,Positive statement line
+square/javapoet,src/main/java/com/squareup/javapoet/CodeWriter.java,290,The condition on statementLine that controls this branch is statementLine > 0.,verified,Positive statement line
+jhy/jsoup,src/main/java11/org/jsoup/helper/HttpClientExecutor.java,155,The condition `statusCode < 400` controls the branch in line 155 of the `StatusMessage` method.,verified,Status codes below 400
+jhy/jsoup,src/main/java11/org/jsoup/helper/HttpClientExecutor.java,155,The condition `statusCode \u003c 400` controls the branch in the `StatusMessage` method.,verified,Status codes below 400
+leethomason/tinyxml2,setversion.py,23,This branch runs when `output` is empty. The required state of `output` is that it should not be empty.,unclear,"The guard tests falsiness, the first answer contradicts itself"
+leethomason/tinyxml2,setversion.py,23,The branch on line 23 runs when output is empty. This is because the condition `if not output: return` checks if the `output` variable is empty before returning. The required state of `output` is empty.,verified,"The guard tests falsiness, the first answer contradicts itself"
+gabime/spdlog,src/bundled_fmtlib_format.cpp,16,The function `locale_ref::locale_ref(const std::locale& loc);` is called here. It is used to create a locale reference from a `std::locale` object.,invalid,"Explicit template instantiation, invalid call question"
+gabime/spdlog,src/bundled_fmtlib_format.cpp,16,"The function `locale_ref::get<std::locale>() const -> std::locale` is called here, and it returns the current locale.",invalid,"Explicit template instantiation, invalid call question"
+open-source-parsers/jsoncpp,src/jsontestrunner/main.cpp,321,The condition on exitCode that controls the branch at line 321 is `if (exitCode != 0)`.,verified,Nonzero exit status
+open-source-parsers/jsoncpp,src/jsontestrunner/main.cpp,321,The condition is that exitCode must be zero for the branch to execute.,contradicted,Nonzero exit status
+go-chi/chi,middleware/throttle.go,57,The condition on statusCode that controls the branch in line 57 is `statusCode == 0`.,verified,Status code equal to zero
+go-chi/chi,middleware/throttle.go,57,The condition is that statusCode must be zero for the branch to execute.,verified,Status code equal to zero
+BurntSushi/ripgrep,crates/cli/src/process.rs,261,"The condition `nread == 0` controls the branch in line 261. If `nread` equals 0, the function sets `self.eof` to true and returns 0. Otherwise, it reads more bytes from `stdout`",verified,No bytes read
+BurntSushi/ripgrep,crates/cli/src/process.rs,261,The condition `nread == 0` controls the branch in line 261.,verified,No bytes read

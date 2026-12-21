@@ -1,0 +1,6 @@
+python mahmoud/boltons blind d31d821d56c8f7756af9c30a864077f2e5855321
+javascript chalk/chalk blind 96a79b9fd859b1d0b9e2d2a6ea53803262f22a7f
+java apache/commons-cli blind dd32fcc838cc5f7ad19e9848d0fc964a6013b345
+cpp zeux/pugixml blind 84812a0084aa45a48b56d2aa15507374b8313b01
+go gorilla/mux blind db9d1d0073d27a0a2d9a8c1bc52aa0af4374d265
+rust rust-lang/regex blind fde4946d4a3cb367338a21493ec91ec7106a12b4

@@ -15,6 +15,15 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "doc/benchmarks/unseen/repositories.txt"
 
 
+def parameters(root, repo, tmp):
+    url = "https://github.com/" + repo
+    resume = Path(tmp) / "resume.txt"
+    resume.write_text(f"Projects\n{root.name}\n{url}\n- Contributed to implementation and maintenance.\n")
+    return dict(resume={"text_path": str(resume)}, repos=[dict(path=str(root), name=root.name, url=url)],
+                job_description={"path": str(ROOT / "starter-kit/ranking/job_description.md")},
+                build_results=[dict(repo=root.name, status="unknown")], mode="ai_only")
+
+
 def evaluate(root, model, cache, params, profile, mode):
     system = Interviewer()
     system.start(**params)
@@ -28,7 +37,8 @@ def evaluate(root, model, cache, params, profile, mode):
         answer = respond(root, model, cache, profile, public)
         system.asked(s["question"])
         result = system.record(answer)
-        trace.append(dict(**public, answer=answer, assessment=result["assessment"]))
+        trace.append(dict(**public, answer=answer, assessment=result["assessment"],
+                          finding=system.turns[-1]["status"]))
     report = system.report()
     notes = system.notes()
     return dict(mode=mode, profile=profile, verdict=report["verdict"], turns=len(trace),
@@ -37,26 +47,21 @@ def evaluate(root, model, cache, params, profile, mode):
                 **{k: v["level"] for k, v in report["skills"].items()}), trace
 
 
-def run(split, output):
+def run(split, output, manifest=MANIFEST):
     lab = Path(os.environ["LAB"])
     cache = lab / "responses"
     cache.mkdir(exist_ok=True)
     classifier = configured()
     if not classifier:
         raise RuntimeError("Set ASYSMENT_MODEL for the simulator and GPU comparison")
-    entries = [line.split() for line in MANIFEST.read_text().splitlines() if line.split()[2] == split]
+    entries = [line.split() for line in manifest.read_text().splitlines() if line.split()[2] == split]
     assert len(entries) == (14 if split == "dev" else 6)
     with output.open("x", newline="") as stream, TemporaryDirectory() as tmp:
         writer = None
         for language, repo, _, commit in entries:
             root = lab / repo
             assert git(root, "rev-parse", "HEAD") == commit and not git(root, "status", "--porcelain")
-            url = "https://github.com/" + repo
-            resume = Path(tmp) / "resume.txt"
-            resume.write_text(f"Projects\n{root.name}\n{url}\n- Contributed to implementation and maintenance.\n")
-            params = dict(resume={"text_path": str(resume)}, repos=[dict(path=str(root), name=root.name, url=url)],
-                          job_description={"path": str(ROOT / "starter-kit/ranking/job_description.md")},
-                          build_results=[dict(repo=root.name, status="unknown")], mode="ai_only")
+            params = parameters(root, repo, tmp)
             for profile in PROFILES:
                 for mode in ("rules", "gpu"):
                     result, trace = evaluate(root, classifier.model, cache, params, profile, mode)
@@ -76,5 +81,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("split", choices=["dev", "blind"])
     parser.add_argument("output", type=Path)
+    parser.add_argument("--manifest", type=Path, default=MANIFEST)
     args = parser.parse_args()
-    run(args.split, args.output)
+    run(args.split, args.output, args.manifest)

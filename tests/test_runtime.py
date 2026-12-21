@@ -182,6 +182,10 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(list(operations("echo.go", "s := `if fuel == 7 {`")))
         self.assertEqual(source_facts("demo", "worker.rs", "use std::io;")[0]["value"], "std::io")
 
+    def test_template_instantiation_is_not_a_call(self):
+        body = "extern template void Buffer<int>::flush();\nbuffer.flush();"
+        self.assertEqual(list(operations("buffer.cpp", body)), [(2, "call", "flush")])
+
     def test_implementation_priority_and_fallback(self):
         demo = ("branch", "tries < 9", {"path": "examples/start.js"})
         core = ("call", "submit", {"path": "lib/queue.js"})

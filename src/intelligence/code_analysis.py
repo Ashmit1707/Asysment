@@ -158,6 +158,9 @@ def operations(path, body):
     stripped = re.sub(r"""/\*.*?\*/|//[^\n]*|\x60[^\x60]*\x60|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\\n])*'""",
                       lambda m: "\n" * m[0].count("\n"), body, flags=re.S)
     for n, line in enumerate(stripped.split("\n"), 1):
+        if path.endswith((".cc", ".cpp")) and re.match(r"\s*(?:extern\s+)?template\s+\w", line):
+            # Explicit template instantiations declare code, they do not invoke it.
+            continue
         branch = re.search(r"\bif\s*\(\s*([a-zA-Z_]\w*\s*(?:>=|<=|==|!=|>|<)\s*\d+)\s*\)", line)
         if not branch and path.endswith((".go", ".rs")):
             branch = re.search(r"\bif\s+([a-zA-Z_]\w*\s*(?:>=|<=|==|!=|>|<)\s*\d+)\s*\{", line)
