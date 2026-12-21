@@ -54,7 +54,7 @@ def scenarios(row, original):
     yield "no_claim", row["direct"], row["example"]
 
 
-def replay(params, row, original, case, answer, reply):
+def replay(params, row, original, case, answer, reply, *, adaptive=False):
     interview = Interviewer()
     interview.start(**params)
 
@@ -78,7 +78,10 @@ def replay(params, row, original, case, answer, reply):
     follow = interview.suggest()["question"] or ""
     boundary = boundary_question(row)
     second = ""
-    if case in ("simulator", "repair_boundary"):
+    if case == "simulator" and adaptive and follow != follow_up:
+        # Leave the new question for the exact-prompt replay loop below.
+        pass
+    elif case in ("simulator", "repair_boundary"):
         if follow != follow_up:
             raise ValueError(f"Simulator prompt changed for {row['repo']}")
         second = say(reply)
@@ -92,13 +95,13 @@ def replay(params, row, original, case, answer, reply):
         if question not in original:
             abstentions += 1
         say(original.get(question, "I don't know."))
-    if case == "simulator" and [t["probe"].question for t in interview.turns] != list(original):
+    if case == "simulator" and not adaptive and [t["probe"].question for t in interview.turns] != list(original):
         raise ValueError(f"Original interview drift for {row['repo']}")
     return (row["repo"], case, first, second, early["skills"]["understanding"]["level"],
             early["verdict"], interview.report()["verdict"], abstentions)
 
 
-def run(lab):
+def run(lab, *, adaptive=False):
     dev = {repo: sha for _, repo, split, sha in
            (line.split() for line in (DATA.parent / "guard-audit/repositories.txt").read_text().splitlines())
            if split == "dev"}
@@ -115,15 +118,16 @@ def run(lab):
             if source[int(row["line"]) - 1].strip() != row["source"]:
                 raise ValueError(f"Source mismatch for {repo}")
             for scenario in scenarios(row, original[repo]):
-                yield replay(parameters(root, repo, tmp), row, original[repo], *scenario)
+                yield replay(parameters(root, repo, tmp), row, original[repo], *scenario, adaptive=adaptive)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lab", type=Path, help="Directory containing pinned owner/repository checkouts")
+    parser.add_argument("--adaptive", action="store_true", help="Abstain on new follow-ups after the first technical question")
     args = parser.parse_args()
     os.environ.pop("ASYSMENT_MODEL", None)
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(["repo", "case", "first", "follow_up", "early_understanding",
                      "early_verdict", "final_verdict", "unseen_prompts"])
-    writer.writerows(run(args.lab))
+    writer.writerows(run(args.lab, adaptive=args.adaptive))

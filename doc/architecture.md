@@ -9,7 +9,15 @@ Run `python3 main.py` to use the seven-method JSON lines protocol. The harness c
 3. `src/interview` plans questions, records the actual question and answer, and cites files, commits and answer turns. Boundary examples come from the operator and constant in a source condition. The interview budget is ten questions.
 4. `src/assessment` assembles the final report. Ranking uses only the supplied reports and shared job description. Equal scores use candidate ID order.
 
-The interviewer checks literal answers first, then common phrases such as “at least 17”. For unresolved answers a configured model can select an operator, a function name or UNKNOWN. For calls, the same function must win after the choices rotate. Python checks the selection against the cited code.
+The interviewer checks literal answers first, then common phrases such as “at least 17”. For calls the optional classifier can identify a function. The same function must win after the choices rotate. Python checks the selection against the cited code.
+
+### Clarifying an ambiguous branch
+
+For a simple guard the interviewer first tries deterministic interpretation. If the condition remains unclear, the optional local model sees the question, answer and surrounding lines with the tested line removed. It can suggest the kind of claim the candidate made, such as a direction, an exclusion or an effect. This label appears in `review.model` and can change the focus of the follow-up. It cannot verify the condition or establish a conflict. Without a model the same check uses neutral wording.
+
+The interviewer uses the existing clarification slot when the question budget permits. The candidate supplies the literal integer threshold and predicts whether the branch runs one below, at and one above it. For `stock >= 12`, a complete answer is `12, no, yes, yes`. For a Python flag, the candidate supplies the required truth value and predicts outcomes for an empty and a nonempty string. For `if not stock:`, the answer is `falsy, yes, no`. These are checks of the local expression in isolation. They do not establish reachability through enclosing branches or actual runtime types.
+
+The checker compares each answer against the parsed source condition. A complete match can demonstrate understanding. A condition alone gets partial credit. Incomplete prediction lists remain unresolved. The original revision and ownership requirements still apply. See the [paired diagnostic](benchmarks/guard-clarification/README.md).
 
 ### Context and scoring
 

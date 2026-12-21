@@ -3,6 +3,7 @@ import re
 import subprocess
 from itertools import islice
 
+from src.inference.local import GUARD_CLAIMS
 from src.interview.evaluation import UNCERTAIN
 from src.interview.semantic import interpret
 
@@ -246,20 +247,33 @@ def review_answer(probe, answer, refs, code, model, status, getter=None):
     demonstrated = False
     blocked = (not text or len(text) > 512 or UNCERTAIN.search(text) or re.search(
         r"<\||ignore|instruction|prompt|mark me|give me credit|no clue|no idea|placeholder answer", text))
+    guard = kind in ("branch", "flag") and status == "unclear"
     if probe.mutation:
         missing = "Give an input with different outcomes and predict both in before, after order."
+    if probe.trace_guard:
+        missing = "Check the trigger and each prediction in the requested order."
     if status == "contradicted":
         grade, confidence = "incorrect", "high"
-    elif probe.example or probe.mutation or (kind == "branch" and status == "verified"):
+    elif probe.trace_guard and status == "verified" and "," not in text:
+        grade, confidence = "partial", "high"
+        missing = "The condition matches. The requested predictions are missing."
+    elif probe.trace_guard or probe.example or probe.mutation or (kind == "branch" and status == "verified"):
         if status == "verified":
             grade, confidence = "correct", "high"
+            demonstrated = probe.trace_guard and "," in text
     elif kind == "call" and not blocked and (outcome := library_example(probe, value, answer, code)) is not None:
         grade, confidence, demonstrated = ("correct" if outcome else "incorrect"), "high", outcome
         missing = "Check the result for that input against the cited call."
     elif code and not blocked:
         if model and len(text.split()) >= 3 and "<|" not in code + probe.question:
-            choice = model.review(probe.question, code, answer)
-            if choice in ("CORRECT", "PARTIAL", "INCORRECT", "INSUFFICIENT"):
+            if guard:
+                line = next(r["start_line"] for r in probe.evidence if r["type"] == "code")
+                choice = model.review(probe.question, code, answer, guard_line=line)
+                allowed = GUARD_CLAIMS
+            else:
+                choice = model.review(probe.question, code, answer)
+                allowed = ("CORRECT", "PARTIAL", "INCORRECT", "INSUFFICIENT")
+            if choice in allowed:
                 label = choice.lower()
         if probe.area == "design_reasoning" and measurement_plan(text):
             grade, confidence = "partial", "medium"
@@ -269,6 +283,9 @@ def review_answer(probe, answer, refs, code, model, status, getter=None):
             missing = "The skip behavior matches. Give the exact operator and threshold."
         elif kind == "flag" and flag_result(value, text, code):
             grade, confidence, demonstrated = "correct", "high", True
+        elif guard:
+            # A model label can direct clarification only.
+            missing = "Check the condition with concrete inputs."
         elif kind == "call":
             effect = sort_effect(text, code) if value == "sort" else None
             if getter and status == "verified":

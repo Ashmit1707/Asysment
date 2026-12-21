@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 from src.ingestion.repository import commit_index
-from src.interview.questions import Probe, make_probes, override, boundary, changed_guard
+from src.interview.questions import Probe, make_probes, override, boundary, changed_guard, guard_clarification
 from src.interview.evaluation import evaluate, disclaims_project, prediction
 from src.interview.semantic import interpret
 from src.interview.context import getter_definition, measurement_plan, missing_delimiter, review_answer, source_window
@@ -81,8 +81,9 @@ class Conversation:
         self.pending = None
         turn = len(self.turns) + 1
         status, assessment = evaluate(probe, candidate_answer)
-        if status == "unclear":
-            semantic = interpret(probe, candidate_answer, self.model)
+        if status == "unclear" and not (probe.trace_guard and "," in candidate_answer):
+            # Ambiguous guards get one source-grounded review, never a model-supplied operator.
+            semantic = interpret(probe, candidate_answer, None if boundary(probe.topic) else self.model)
             if semantic:
                 status, assessment = semantic
         linked_change = None
@@ -110,7 +111,7 @@ class Conversation:
                         and measurement_plan(candidate_answer.casefold()))
             combined = (continuation and not probe.example and status == "verified"
                         and missing_delimiter(probe, code, previous_turn["answer"]))
-            if continuation and (combined or measured):
+            if continuation and (combined or measured or (probe.trace_guard and demonstrated)):
                 prior = [r for r in probe.evidence if r["type"] == "answer" and r["turn"] == turn - 1]
                 refs.extend(prior)
                 support.extend(prior)
@@ -210,8 +211,12 @@ class Conversation:
                     prompt = f"Which value must be empty for the branch to run, and what happens when {flag} is empty?"
                 if probe.area == "ownership" and disclaims_project(candidate_answer):
                     prompt = "Do you mean you made no contribution to this project, or only that someone else owned this part?"
-                self.remaining.insert(0, replace(probe, retry=True,
-                    question=f"{probe.project}: {prompt}",
+                trace = None
+                if (status == "unclear" and review and review["grade"] == "insufficient"
+                        and window and candidate_answer.strip() and "independent technical" not in assessment):
+                    trace = guard_clarification(probe.topic, review["model"])
+                self.remaining.insert(0, replace(probe, retry=True, trace_guard=bool(trace),
+                    question=f"{probe.project}: {trace or prompt}",
                     reason="Resolve an open detail from the last answer.", evidence=tuple(refs)))
         reply = {"assessment": assessment, "evidence": deepcopy(refs),
                  "follow_up": self.suggest()["question"]}

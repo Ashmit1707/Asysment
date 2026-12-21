@@ -1,0 +1,25 @@
+mode,guard,answer,review,first,reply,second,verdict,first_ms
+rules,seats < 9,We only route the smaller parties here.,,unclear,"9, yes, no, no",verified,Author,2.5
+rules,seats < 9,We only route the smaller parties here.,,unclear,"9, yes, yes, no",contradicted,Inconclusive,0.47
+gpu,seats < 9,We only route the smaller parties here.,unequal,unclear,"9, yes, no, no",verified,Author,1094.28
+gpu,seats < 9,We only route the smaller parties here.,unequal,unclear,"9, yes, yes, no",contradicted,Inconclusive,81.14
+rules,tickets >= 41,This is where we start needing overflow seating.,,unclear,"41, no, yes, yes",verified,Author,1.85
+rules,tickets >= 41,This is where we start needing overflow seating.,,unclear,"40, no, yes, yes",contradicted,Inconclusive,0.29
+gpu,tickets >= 41,This is where we start needing overflow seating.,above,unclear,"41, no, yes, yes",verified,Author,106.28
+gpu,tickets >= 41,This is where we start needing overflow seating.,above,unclear,"40, no, yes, yes",contradicted,Inconclusive,61.16
+rules,retry != 3,It handles every attempt apart from the third.,,unclear,"3, yes, no, yes",verified,Author,1.26
+rules,retry != 3,It handles every attempt apart from the third.,,unclear,"3, yes, no, no",contradicted,Inconclusive,0.32
+gpu,retry != 3,It handles every attempt apart from the third.,unequal,unclear,"3, yes, no, yes",verified,Author,80.04
+gpu,retry != 3,It handles every attempt apart from the third.,unequal,unclear,"3, yes, no, no",contradicted,Inconclusive,69.43
+rules,pages == 6,It handles the half-dozen page case.,,unclear,"6, no, yes, no",verified,Author,1.46
+rules,pages == 6,It handles the half-dozen page case.,,unclear,"6, yes, no, yes",contradicted,Inconclusive,0.33
+gpu,pages == 6,It handles the half-dozen page case.,unequal,unclear,"6, no, yes, no",verified,Author,86.45
+gpu,pages == 6,It handles the half-dozen page case.,unequal,unclear,"6, yes, no, yes",contradicted,Inconclusive,61.67
+rules,not entries,We fall back if the collection contains nothing.,,unclear,"falsy, yes, no",verified,Author,0.92
+rules,not entries,We fall back if the collection contains nothing.,,unclear,"falsy, no, yes",contradicted,Inconclusive,0.26
+gpu,not entries,We fall back if the collection contains nothing.,unequal,unclear,"falsy, yes, no",verified,Author,85.83
+gpu,not entries,We fall back if the collection contains nothing.,unequal,unclear,"falsy, no, yes",contradicted,Inconclusive,67.5
+rules,ready,It only proceeds with the green light.,,unclear,"truthy, no, yes",verified,Author,0.82
+rules,ready,It only proceeds with the green light.,,unclear,"truthy, yes, no",contradicted,Inconclusive,0.24
+gpu,ready,It only proceeds with the green light.,truthy,unclear,"truthy, no, yes",verified,Author,124.94
+gpu,ready,It only proceeds with the green light.,truthy,unclear,"truthy, yes, no",contradicted,Inconclusive,95.52

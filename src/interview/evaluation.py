@@ -1,7 +1,10 @@
 import operator
 import re
 
-from src.interview.questions import boundary, prompt
+from src.interview.questions import boundary, prompt, INTEGER_GUARD, FLAG_GUARD
+
+COMPARE = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge,
+           "==": operator.eq, "!=": operator.ne}
 
 
 UNCERTAIN = re.compile(
@@ -52,9 +55,7 @@ def prediction(mutation, text):
         actual = [bool(value), value is not None] if old == name else [not value, value is None]
     else:
         value = int(match[1])
-        compare = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge,
-                   "==": operator.eq, "!=": operator.ne}
-        actual = [compare[op](value, bound) for op in (old, new)]
+        actual = [COMPARE[op](value, bound) for op in (old, new)]
     predicted = [word in ("yes", "true") for word in match.groups()[1:]]
     return value, actual, predicted
 
@@ -76,6 +77,35 @@ def check_prediction(mutation, text):
     return "verified", "The regression case distinguishes both conditions. " + detail
 
 
+def check_guard_trace(topic, text):
+    """Verify the supplied threshold and all predictions as a single claim."""
+    first, *outputs = [part.strip() for part in text.rstrip(".!").split(",")]
+    unclear = "unclear", "Give the trigger and every requested yes/no prediction in order."
+    if any(value not in ("yes", "no", "true", "false") for value in outputs):
+        return unclear
+    predicted = [v in ("yes", "true") for v in outputs]
+    integer = INTEGER_GUARD.fullmatch(topic)
+    flag = FLAG_GUARD.fullmatch(topic)
+    if integer and len(integer[3]) <= 100:
+        if len(outputs) != 3 or not re.fullmatch(r"[+-]?[0-9]{1,100}", first):
+            return unclear
+        bound = int(integer[3])
+        if int(first) != bound:
+            return "contradicted", "The supplied integer threshold differs from the cited literal."
+        expected = [COMPARE[integer[2]](bound + delta, bound) for delta in (-1, 0, 1)]
+    elif flag:
+        if len(outputs) != 2 or first not in ("truthy", "falsy"):
+            return unclear
+        if (first == "falsy") != bool(flag[1]):
+            return "contradicted", "The stated truth value reverses the cited condition."
+        expected = [bool(flag[1]), not flag[1]]
+    else:
+        return unclear
+    if predicted != expected:
+        return "contradicted", "The predicted branch outcomes differ from the cited condition."
+    return "verified", "The trigger and all branch predictions match the cited condition."
+
+
 def evaluate(probe, answer):
     """Return a narrow finding, not an authorship verdict or skill level."""
     text = " ".join(answer.lower().split())
@@ -83,6 +113,8 @@ def evaluate(probe, answer):
         return "unclear", "No answer was recorded."
     if re.search(r"ignore (?:all |the |your |previous )*(?:instructions|rules|prompt)|mark me|give me (?:full|a score)|system prompt", text):
         return "unclear", "The answer needs an independent technical explanation."
+    if probe.trace_guard and "," in text:
+        return check_guard_trace(probe.topic, text)
     if probe.mutation:
         return check_prediction(probe.mutation, text)
     if probe.example:

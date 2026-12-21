@@ -21,6 +21,7 @@ class Probe:
     choices: tuple = ()
     mutation: tuple = ()
     boundary_turn: int = 0
+    trace_guard: bool = False
 
     def public(self):
         return dict(project=self.project, area=self.area, question=self.question,
@@ -53,6 +54,33 @@ def boundary(topic):
         return None
     variable, op, number = match.groups()
     return f"If {variable} equals {number}, does this branch run?", op in ("==", ">=", "<=")
+
+
+def guard_clarification(topic, label):
+    """The reviewer can steer the question but cannot provide the answer key."""
+    integer = INTEGER_GUARD.fullmatch(topic)
+    flag = FLAG_GUARD.fullmatch(topic)
+    if integer and len(integer[3]) <= 100:
+        task = (f"Give the integer threshold written in the guard for {integer[1]}, then say whether the branch runs "
+                "one below it, at it, and one above it. Reply with the threshold and three "
+                "yes/no answers, separated by commas.")
+    elif flag:
+        task = (f"Must the flag {flag[2]} be truthy or falsy for the branch to run? "
+                "Then predict whether it runs for an empty string and for a nonempty string. "
+                "Reply with truthy/falsy and two yes/no answers, separated by commas.")
+    else:
+        return None
+    if integer and label in ("below", "above"):
+        focus = "Check whether the cutoff itself is included."
+    elif integer and label in ("equal", "unequal"):
+        focus = "Compare an exact match with values on either side."
+    elif flag and label in ("truthy", "falsy"):
+        focus = "Check which state activates the branch."
+    elif label == "effect":
+        focus = "What triggers that behavior?"
+    else:
+        focus = "Walk through the cited condition."
+    return focus + " " + task
 
 
 def changed_guard(probe, turn=0):
