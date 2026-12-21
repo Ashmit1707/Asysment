@@ -1,5 +1,25 @@
 # Separating candidate errors from scoring errors
 
+## Revised scorer
+
+The [replay at 259cafb](after.csv) uses the same prompts, response tables and evidence requirements as the original run below. The scorer now recognizes more sign, truth-value and inclusive-limit statements. It checks literal input/output examples for array tests, standard stream writes and single-byte writes. These checks assume ordinary library behavior for the cited call. They do not execute source or resolve custom implementations.
+
+| Final Author verdicts | Original | Revised |
+|---|---:|---:|
+| Original simulator | 1/14 | 1/14 |
+| Boundary correction only | 7/8 | 7/8 |
+| Direct correct explanation | 9/14 | 13/14 |
+| Conversational correct explanation | 4/14 | 12/14 |
+| Wrong first explanation | 0/14 | 0/14 |
+| Reversed boundary | 0/11 | 0/11 |
+| No personal claim | 0/14 | 0/14 |
+
+The controls informed development. Their gains measure coverage of known examples. The pflag case still loses credit after an unrelated call error. The conversational itoa answer remains unrecognized. Original simulated owner recognition did not improve.
+
+The [additional pairs](additional-pairs.csv) use different inputs and phrasing selected after the revision was frozen. Each correct explanation has an incorrect counterpart. Credit means a verified predicate or a demonstrated method effect. Correct answers credited rose from 2/12 to 10/12. Neither revision credited an incorrect counterpart. The revised scorer missed the truthy flag description and a prose array example. These are small synthetic checks by the same reviewer. Neither experiment supplies a new blind estimate. The organizer adversarial and stress CSV files matched the previous results.
+
+## Original scorer
+
 The frozen rules scorer at `4def61a` replayed 89 interviews on the 14 development projects. The original developer transcript produced the same final verdict as the [previous run](../guard-audit/results.csv) on every project. The assisted profile used the same technical answers and is excluded to avoid double counting. All prior blind projects remain retired.
 
 | Intervention | First answer verified | Early Author | Final Author |
@@ -25,5 +45,5 @@ Direct and conversational versions share the same cited facts. The five final ve
 
 ```sh
 python3 -m tools.check_answer_controls "$LAB" > /tmp/answer-controls.csv
-diff -u doc/benchmarks/answer-controls/results.csv /tmp/answer-controls.csv
+diff -u doc/benchmarks/answer-controls/after.csv /tmp/answer-controls.csv
 ```

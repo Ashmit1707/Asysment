@@ -3,9 +3,31 @@ import re
 from unittest import TestCase
 
 from tools.check_answer_controls import DATA, controls, scenarios
+from src.interview.context import review_answer
+from src.interview.evaluation import evaluate
+from src.interview.questions import Probe, prompt
+from src.interview.semantic import interpret
 
 
 class AnswerControlTests(TestCase):
+    def test_additional_pairs(self):
+        with (DATA / "additional-pairs.csv").open(newline="") as stream:
+            for row in csv.DictReader(stream):
+                topic, answer = row["topic"], row["answer"]
+                ref = dict(type="code", path="demo." + row["suffix"], start_line=1)
+                probe = Probe("demo", "understanding", prompt(topic), "", (ref,), topic)
+                finding = evaluate(probe, answer)
+                if finding[0] == "unclear":
+                    finding = interpret(probe, answer) or finding
+                if topic.startswith("call "):
+                    _, credit = review_answer(probe, answer, [], "1: " + row["source"], None, finding[0])
+                else:
+                    credit = finding[0] == "verified"
+                if row["valid"] == "0":
+                    self.assertFalse(credit, answer)
+                elif row["after"] == "1":
+                    self.assertTrue(credit, answer)
+
     def test_labels_against_source(self):
         # Check the boundary by substitution, without any interviewer predicates.
         references, _ = controls()

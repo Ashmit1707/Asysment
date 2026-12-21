@@ -1,0 +1,25 @@
+topic,suffix,source,answer,valid,before,after
+branch balance < 0,py,if balance < 0:,A negative balance.,1,0,1
+branch balance < 0,py,if balance < 0:,A positive balance.,0,0,0
+branch height >= 0,go,if height >= 0 {,Zero or more for height.,1,1,1
+branch height >= 0,go,if height >= 0 {,height must be negative,0,0,0
+branch offset != 0,rs,if offset != 0 {,It triggers when offset is nonzero.,1,0,1
+branch offset != 0,rs,if offset != 0 {,offset must be zero,0,0,0
+branch headroom > 0,java,if (headroom > 0) {,headroom has to be above zero.,1,1,1
+branch headroom > 0,java,if (headroom > 0) {,headroom is nonnegative,0,0,0
+branch depth <= 0,js,if (depth <= 0) {,depth is negative or zero.,1,0,1
+branch depth <= 0,js,if (depth <= 0) {,depth is negative,0,0,0
+branch volume >= 17,py,if volume >= 17:,The alarm fires once volume reaches or exceeds seventeen.,1,0,1
+branch volume >= 17,py,if volume >= 17:,The alarm fires if volume is greater than seventeen.,0,0,0
+flag not cache,py,if not cache:,When the cache evaluates to false.,1,0,1
+flag not cache,py,if not cache:,When the cache evaluates to true.,0,0,0
+flag active,py,if active:,It requires a truthy active flag.,1,0,0
+flag active,py,if active:,It requires a falsy active flag.,0,0,0
+call isArray,js,if (Array.isArray(entries)) {,Array.isArray({}) => false,1,0,1
+call isArray,js,if (Array.isArray(entries)) {,Array.isArray({}) => true,0,0,0
+call isArray,ts,if (Array.isArray(data)) {,An array with a single item makes Array.isArray return true.,1,0,0
+call isArray,ts,if (Array.isArray(data)) {,An array with a single item makes Array.isArray return false.,0,0,0
+call write,js,process.stderr.write(reason),process.stderr.write('panic') sends panic to standard error,1,0,1
+call write,js,process.stderr.write(reason),process.stderr.write('panic') sends panic to standard output,0,0,0
+call write_all,rs,writer.write_all(&[token]),token=42 write_all writes the byte 0x2a,1,0,1
+call write_all,rs,writer.write_all(&[token]),token=42 write_all writes the byte 0x2b,0,0,0
