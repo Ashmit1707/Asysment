@@ -69,6 +69,37 @@ def stated_guard(probe, variable, text):
     return evaluate(probe, f"{variable} {op} {number}")
 
 
+def named_comparison(probe, variable, text):
+    """Translate sign predicates and inclusive limits with an explicit subject."""
+    name = re.escape(variable.casefold())
+    text = text.rstrip(".!")
+    if re.search(r"\b(?:not|never|unless|no|without|but|fails?|skips?|rejects?|\w+n['’]t)\b", text):
+        return None
+    clauses = re.split(r"\b(?:when|whenever|if|once|for|requires?)\s+", text)
+    if len(clauses) > 2:
+        return None
+    if len(clauses) == 2 and re.search(
+            rf"[<>!=.?\d]|\b(?:{name}|or|positive|negative|zero|nonzero)\b", clauses[0]):
+        return None
+    clause = clauses[-1]
+    limit = re.fullmatch(rf"{name} (reaches or exceeds|meets or exceeds|is greater than or equal to|"
+                         r"is less than or equal to) (\d+)", clause)
+    if limit:
+        op = "<=" if limit[1].startswith("is less") else ">="
+        return evaluate(probe, f"{variable} {op} {limit[2]}")
+    inclusive = re.fullmatch(rf"(?:(?:a |an )?(positive|negative) {name}|{name} is (positive|negative))"
+                             rf" or (?:(?:a |an )?{name} (?:of |is ))?0", clause)
+    if inclusive:
+        op = ">=" if (inclusive[1] or inclusive[2]) == "positive" else "<="
+        return evaluate(probe, f"{variable} {op} 0")
+    signs = {"positive": ">", "negative": "<", "nonnegative": ">=", "nonpositive": "<=", "nonzero": "!="}
+    for sign, op in signs.items():
+        adjective = rf"(?:strictly )?{sign}" if sign in ("negative", "positive") else sign
+        if re.fullmatch(rf"(?:{name} (?:is|must be) {adjective}|(?:a |an )?{adjective} (?:values? of )?{name})", clause):
+            return evaluate(probe, f"{variable} {op} 0")
+    return None
+
+
 def interpret(probe, answer, model=None, *, parser=True):
     """No model authority over ownership, citations, scores, or accusations."""
     text = " ".join(answer.casefold().split())
@@ -110,10 +141,14 @@ def interpret(probe, answer, model=None, *, parser=True):
         return None
 
     guard = re.fullmatch(r"(\w+)\s*(>=|<=|==|!=|<|>)\s*(\d+)", value)
+    text = NUMBER_WORD.sub(lambda m: SMALL[m[0]], normalize_predicate(probe, text))
+    if guard and parser:
+        stated = named_comparison(probe, guard[1], text)
+        if stated:
+            return stated
     if re.search(r"\b(?:percent(?:age)?|hundred|thousand|million|point|minus|negative|"
                  r"thirty|forty|fifty|sixty|seventy|eighty|ninety)\b", text):
         return None
-    text = NUMBER_WORD.sub(lambda m: SMALL[m[0]], normalize_predicate(probe, text))
     if guard and parser:
         stated = stated_guard(probe, guard[1], text)
         if stated:

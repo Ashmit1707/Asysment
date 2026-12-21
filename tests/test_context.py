@@ -5,7 +5,7 @@ import unittest
 
 from main import Interviewer
 from src.interview.questions import Probe
-from src.interview.context import library_effect
+from src.interview.context import library_effect, library_example, review_answer
 from tests.fixture import fixture
 
 
@@ -62,6 +62,35 @@ class ContextTests(unittest.TestCase):
         self.assertIn("empty string", self.system.suggest()["question"])
         self.answer("yes")
         self.assertEqual(self.level(), 2)
+
+    def test_literal_examples_check_receiver_input_and_result(self):
+        cases = [
+            ("ts", "isArray", "Array.isArray(tags)", "Array.isArray([2, 7]) -> true",
+             "Array.isArray([2, 7]) -> false", "bag.isArray(tags)"),
+            ("js", "isArray", "Array.isArray(keys)", "Array.isArray returns false for null",
+             "Array.isArray returns true for null", "custom.Array.isArray(keys)"),
+            ("mjs", "write", "process.stderr.write(chunk)", "process.stderr.write('Ok') writes Ok to stderr",
+             "process.stderr.write('Ok') writes ok to stderr", "process.stdout.write(chunk)"),
+            ("js", "write", "process.stdout.write(log)", "Passing done to process.stdout.write sends done to stdout",
+             "Passing done to process.stdout.write sends done to stderr", "file.write(log)"),
+            ("rs", "write_all", "dest.write_all(&[octet])", "octet=0x7f write_all writes 127",
+             "octet=0x7f write_all writes 128", "dest.write_all(&[other])"),
+            ("rs", "write_all", "dest.write_all(&[b])", "b=255 write_all writes 0xff",
+             "b=256 write_all writes 256", "dest.write_all(&[b, b])"),
+        ]
+        for suffix, name, call, right, wrong, other in cases:
+            with self.subTest(call=call):
+                probe = Probe("app", "understanding", "", "",
+                              (dict(type="code", path="io." + suffix, start_line=9),), "call " + name)
+                model = Mock()
+                model.review.return_value = "CORRECT"
+                for answer, grade in [(right, "correct"), (wrong, "incorrect")]:
+                    review, demonstrated = review_answer(probe, answer, [], "9: " + call, model, "verified")
+                    self.assertEqual(review["grade"], grade)
+                    self.assertEqual(demonstrated, grade == "correct")
+                self.assertFalse(model.mock_calls)
+                self.assertIsNone(library_example(probe, name, right, f"8: {call}\n9: {other}"))
+                self.assertIsNone(library_example(probe, name, right + " or maybe not", "9: " + call))
 
     def test_review_grounding_and_abstention(self):
         self.start("def lookup(rows):\n    if not rows:\n        return []\n    return rows\n")

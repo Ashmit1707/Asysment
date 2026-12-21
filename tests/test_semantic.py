@@ -88,6 +88,39 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(evaluate(probe, "Queue is not empty. Processing continues.")[0], "contradicted")
         self.assertEqual(evaluate(probe, "Queue is empty. Queue must not be empty.")[0], "unclear")
 
+    def test_sign_and_inclusive_limits(self):
+        for condition, text in [
+            ("delta < 0", "This runs for negative values of delta."),
+            ("delta > 0", "delta must be positive"),
+            ("delta <= 0", "delta is negative or zero"),
+            ("delta >= 0", "We proceed when delta is nonnegative."),
+            ("delta != 0", "It runs whenever delta is nonzero."),
+            ("delta >= 12", "It starts once delta meets or exceeds twelve."),
+        ]:
+            probe = replace(self.guard, topic="branch " + condition)
+            self.assertEqual(interpret(probe, text)[0], "verified")
+            self.assertEqual(interpret(replace(probe, topic="branch delta == 0"), text)[0], "contradicted")
+        probe = replace(self.guard, topic="branch delta > 0")
+        for text in ("It never runs if delta is positive", "delta is positive unless paused",
+                     "balance is positive", "delta is positive or balance is zero",
+                     "maybe delta is positive", "It skips when delta is positive"):
+            self.assertIsNone(interpret(probe, text), text)
+
+    def test_percent_identifier_and_unit(self):
+        probe = replace(self.guard, topic="branch percent <= 6")
+        self.assertEqual(evaluate(probe, "percent <= 6")[0], "verified")
+        for answer in ("percent <= 6 percent", "percent <= 6%"):
+            self.assertEqual(evaluate(probe, answer)[0], "unclear")
+            self.assertIsNone(interpret(probe, answer))
+
+    def test_explicit_truth_values(self):
+        probe = replace(self.guard, topic="flag not available")
+        for text in ("It retries when available evaluates to false.", "available has a false truth value"):
+            self.assertEqual(interpret(probe, text)[0], "verified")
+        for text in ("It retries when ready evaluates to false.", "available evaluates to true",
+                     "available evaluates to false or true", "It never runs if available evaluates to false"):
+            self.assertIsNone(interpret(probe, text))
+
     def test_predicate_restatements_in_prose(self):
         for op, phrase in [(">", "greater than"), ("<", "less than"),
                            (">=", "greater than or equal to"), ("<=", "less than or equal to"),

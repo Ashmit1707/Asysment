@@ -11,6 +11,13 @@ def flag_matches(value, text):
     negative = value.startswith("not ")
     state = "false|falsy|off" if negative else "true|truthy|on"
     name = re.escape(flag)
+    # Only reduce a single condition. Negation and alternative triggers change its meaning.
+    if not re.search(r"\b(?:not|never|no|unless|or|but|without|skips?|fails?|\w+n['’]t)\b", text):
+        clause = re.split(r"\b(?:whenever|when|if|provided that)\s+", text)
+        if len(clause) <= 2 and not re.search(r"[.!?]|\b(?:true|false|truthy|falsy)\b", clause[0] if len(clause) == 2 else ""):
+            if re.fullmatch(rf"(?:the )?{name} (?:is |evaluates to |must be |has a )"
+                            rf"(?:{state})(?: truth value)?", clause[-1]):
+                return True
     if re.fullmatch(rf"(?:(?:if|when) )?{name} (?:is |== )(?:{state})", text):
         return True
     if text == value.casefold():

@@ -119,16 +119,59 @@ def sort_effect(text, code):
     return None
 
 
-def library_effect(probe, name, text, code):
-    """Match narrow standard API descriptions against the cited line and its arguments."""
+def cited_line(probe, code):
     ref = next((e for e in probe.evidence if e["type"] == "code"), None)
     if not ref:
-        return False
+        return "", ""
     line = next((s for s in code.splitlines() if s.startswith(f"{ref['start_line']}: ")), "")
-    if ref["path"].endswith(".cpp") and name == "to_string" and re.search(r"\bstd::to_string\(\w+\)", line):
+    return ref["path"], line
+
+
+def library_example(probe, name, answer, code):
+    """Return a checked outcome, or None for an unsupported example."""
+    path, line = cited_line(probe, code)
+    text = " ".join(answer.split()).rstrip(".!")
+    if path.endswith((".js", ".ts", ".mjs", ".cjs")):
+        if name == "isArray" and re.search(r"(?<![\w.])Array\.isArray\(\w+\)", line):
+            literal = r"\[\s*(?:\d+(?:,\s*\d+)*)?\s*\]|\{\}|null|true|false|\d+"
+            result = re.fullmatch(rf"Array\.isArray\(({literal})\)\s*(?:->|=>|returns)\s*(true|false)", text, re.I)
+            if result:
+                value, predicted = result.groups()
+            else:
+                result = re.fullmatch(rf"Array\.isArray returns (true|false) for ({literal}|an empty array|an empty object)", text, re.I)
+                if not result:
+                    return None
+                predicted, value = result.groups()
+            return (value.startswith("[") or value.lower() == "an empty array") == (predicted.lower() == "true")
+        stream = re.search(r"(?<![\w.])process\.(stdout|stderr)\.write\(\w+\)", line)
+        if name == "write" and stream:
+            api = rf"process\.{stream[1]}\.write"
+            result = re.fullmatch(
+                rf"""(?:passing (\w+) to {api}|{api}\((['"])(\w+)\2\)) (?:writes|sends) (\w+) to """
+                r"(stdout|stderr|standard output|standard error)(?: without (?:adding )?a newline)?", text, re.I)
+            if result:
+                destination = result[5].lower().replace("standard output", "stdout").replace("standard error", "stderr")
+                return (result[1] or result[3]) == result[4] and destination == stream[1]
+    if path.endswith(".rs") and name == "write_all":
+        call = re.search(r"\b\w+\.write_all\(&\[([A-Za-z_]\w*)\]\)", line)
+        if call:
+            byte = r"(0x[0-9a-f]{1,2}|\d{1,3})"
+            result = re.fullmatch(
+                rf"(?:with )?{re.escape(call[1])}(?: set to | ?= ?){byte},? (?:a successful )?write_all "
+                rf"(?:writes|puts) (?:one byte |the byte )?{byte}(?: (?:in|to) the writer)?", text, re.I)
+            if result:
+                before, after = (int(v, 16 if v.lower().startswith("0x") else 10) for v in result.groups())
+                return before == after and before <= 255
+    return None
+
+
+def library_effect(probe, name, text, code):
+    """Match narrow standard API descriptions against the cited line and its arguments."""
+    path, line = cited_line(probe, code)
+    if path.endswith(".cpp") and name == "to_string" and re.search(r"\bstd::to_string\(\w+\)", line):
         return bool(re.fullmatch(r"(?:std::)?to_string converts (?:the |an? )?(?:integer|number|numeric value)"
                                  r"(?: line number)? (?:in)?to (?:a )?(?:decimal )?string", text))
-    if not ref["path"].endswith(".js"):
+    if not path.endswith(".js"):
         return False
     if name == "toFixed":
         match = re.search(r"\b([\w.]+)\.toFixed\((\d{1,2})\)", line)
@@ -210,6 +253,9 @@ def review_answer(probe, answer, refs, code, model, status, getter=None):
     elif probe.example or probe.mutation or (kind == "branch" and status == "verified"):
         if status == "verified":
             grade, confidence = "correct", "high"
+    elif kind == "call" and not blocked and (outcome := library_example(probe, value, answer, code)) is not None:
+        grade, confidence, demonstrated = ("correct" if outcome else "incorrect"), "high", outcome
+        missing = "Check the result for that input against the cited call."
     elif code and not blocked:
         if model and len(text.split()) >= 3 and "<|" not in code + probe.question:
             choice = model.review(probe.question, code, answer)
