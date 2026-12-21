@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 from src.ingestion.repository import commit_index
-from src.interview.questions import Probe, make_probes, override, boundary
+from src.interview.questions import Probe, make_probes, override, boundary, changed_guard
 from src.interview.evaluation import evaluate, disclaims_project
 from src.interview.semantic import interpret
 from src.interview.context import getter_definition, measurement_plan, missing_delimiter, review_answer, source_window
@@ -121,6 +121,20 @@ class Conversation:
         self.turns.append(dict(turn=turn, probe=probe, answer=candidate_answer,
                                status=status, assessment=assessment, evidence=refs, linked_change=linked_change,
                                review=review, demonstrated=demonstrated, measured=measured, gaps=gaps))
+        if probe.example and status == "verified" and turn < LIMIT:
+            change = changed_guard(probe)
+            if change and not any(p.mutation and p.project == probe.project
+                                  for p in self.remaining + [t["probe"] for t in self.turns]):
+                # Spend a repeat topic's slot only after each planned project area.
+                seen = {(t["probe"].project, t["probe"].area) for t in self.turns}
+                slot = 0
+                for i, planned in enumerate(self.remaining):
+                    key = planned.project, planned.area
+                    if key not in seen or planned.retry:
+                        slot = i + 1
+                    seen.add(key)
+                if turn + slot < LIMIT:
+                    self.remaining.insert(slot, change)
         if not probe.retry and turn < LIMIT:
             reserved = {(p.project, p.area) for p in self.remaining if not p.retry}
             # A missing artifact can use a repeat topic's slot, while preserving unseen project areas.

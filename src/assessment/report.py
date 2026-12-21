@@ -204,6 +204,9 @@ def make_report(brief, turns, needs):
     missing = [a.replace("_", " ") for a, s in skills.items() if s["level"] is None]
     attempted = {t["probe"].area.replace("_", " ") for t in turns}
     summary = [f"Overall ownership: {verdict}."]
+    for t in turns:
+        if t["probe"].mutation:
+            summary.append(f"Turn {t['turn']} ({t['probe'].project}) regression case: {t['review']['grade']}.")
     for label, group in [("Unassessed", [a for a in missing if a not in attempted]),
                          ("Asked, insufficient evidence", [a for a in missing if a in attempted])]:
         if group:

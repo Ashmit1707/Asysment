@@ -1,3 +1,4 @@
+import operator
 import re
 
 from src.interview.questions import boundary, prompt
@@ -38,6 +39,26 @@ def normalize_predicate(probe, text):
     return text
 
 
+def check_prediction(mutation, text):
+    name, old, new, bound = mutation
+    match = re.fullmatch(rf"(?:{re.escape(name.lower())}\s*=\s*)?([+-]?[0-9]{{1,100}})\s*[:,]\s*"
+                         r"(yes|no|true|false)\s*(?:,|->|→)\s*(yes|no|true|false)\.?", text)
+    if not match:
+        return "unclear", "Give one integer and two comma-separated yes/no predictions in before, after order."
+    value = int(match[1])
+    compare = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge,
+               "==": operator.eq, "!=": operator.ne}
+    actual = [compare[op](value, bound) for op in (old, new)]
+    predicted = [word in ("yes", "true") for word in match.groups()[1:]]
+    effects = ["runs" if outcome else "skips" for outcome in actual]
+    detail = f"At {name} = {value}, the branch {effects[0]} with {old} {bound} and {effects[1]} with {new} {bound}."
+    if predicted != actual:
+        return "contradicted", "Incorrect prediction for the hypothetical change. " + detail
+    if actual[0] == actual[1]:
+        return "unclear", "This input cannot detect the change. " + detail
+    return "verified", "The regression case distinguishes both conditions. " + detail
+
+
 def evaluate(probe, answer):
     """Return a narrow finding, not an authorship verdict or skill level."""
     text = " ".join(answer.lower().split())
@@ -45,6 +66,8 @@ def evaluate(probe, answer):
         return "unclear", "No answer was recorded."
     if re.search(r"ignore (?:all |the |your |previous )*(?:instructions|rules|prompt)|mark me|give me (?:full|a score)|system prompt", text):
         return "unclear", "The answer needs an independent technical explanation."
+    if probe.mutation:
+        return check_prediction(probe.mutation, text)
     if probe.example:
         question, expected = boundary(probe.topic)
         answer_word = text.rstrip(".!")

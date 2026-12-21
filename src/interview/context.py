@@ -203,9 +203,11 @@ def review_answer(probe, answer, refs, code, model, status, getter=None):
     demonstrated = False
     blocked = (not text or len(text) > 512 or UNCERTAIN.search(text) or re.search(
         r"<\||ignore|instruction|prompt|mark me|give me credit|no clue|no idea|placeholder answer", text))
+    if probe.mutation:
+        missing = "Give an input with different outcomes and predict both in before, after order."
     if status == "contradicted":
         grade, confidence = "incorrect", "high"
-    elif probe.example or (kind == "branch" and status == "verified"):
+    elif probe.example or probe.mutation or (kind == "branch" and status == "verified"):
         if status == "verified":
             grade, confidence = "correct", "high"
     elif code and not blocked:

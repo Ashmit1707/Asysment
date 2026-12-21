@@ -4,6 +4,8 @@ from dataclasses import dataclass, replace
 
 from src.intelligence.code_analysis import TOPIC_PREFIXES
 
+INTEGER_GUARD = re.compile(r"branch (\w+)\s*(>=|<=|==|!=|<|>)\s*(\d+)")
+
 
 @dataclass(frozen=True)
 class Probe:
@@ -16,6 +18,7 @@ class Probe:
     retry: bool = False
     example: bool = False
     choices: tuple = ()
+    mutation: tuple = ()
 
     def public(self):
         return dict(project=self.project, area=self.area, question=self.question,
@@ -43,11 +46,27 @@ def boundary(topic):
     flag = re.fullmatch(r"flag (not )?(\w+)(?: -> \w+)?", topic)
     if flag:
         return f"If {flag[2]} is an empty string, does this branch run?", bool(flag[1])
-    match = re.fullmatch(r"branch (\w+)\s*(>=|<=|==|!=|<|>)\s*(\d+)", topic)
+    match = INTEGER_GUARD.fullmatch(topic)
     if not match:
         return None
     variable, op, number = match.groups()
     return f"If {variable} equals {number}, does this branch run?", op in ("==", ">=", "<=")
+
+
+def changed_guard(probe):
+    match = INTEGER_GUARD.fullmatch(probe.topic)
+    if not match or len(match[3]) > 100:
+        return None
+    name, old, number = match.groups()
+    new = {">=": ">", ">": ">=", "<=": "<", "<": "<=", "==": ">=", "!=": "<"}[old]
+    # An empty source topic keeps hypothetical predictions out of ownership conflicts.
+    return Probe(probe.project, "understanding",
+                 f"{probe.project}: Suppose {name} {old} {number} changes to {name} {new} {number}. "
+                 "Choose an integer that changes whether the branch runs. "
+                 "Reply with the integer, then yes/no before and yes/no after, separated by commas.",
+                 "Check whether the candidate can design a regression case for a changed condition.",
+                 tuple(r for r in probe.evidence if r["type"] == "code"),
+                 retry=True, mutation=(name, old, new, int(number)))
 
 
 def make_probes(projects):
@@ -142,7 +161,7 @@ def override(question, probes, proposed):
                               p.evidence == flags[0].evidence) for p in candidates):
         candidates = flags
     ownership = re.search(r"\b(?:who(?! gets\b| is allowed\b| is denied\b| can\b)|your contribution|personally|authored)\b", q)
-    if len(candidates) == 1 and not ownership and not re.search(r"\b(?:why|trade.?off|instead|tests?|debug|build|would|could|should)\b", q):
+    if len(candidates) == 1 and not ownership and not re.search(r"\b(?:why|trade.?off|instead|tests?|debug|build|would|could|should|suppose|what if)\b", q):
         return replace(candidates[0], question=question)
     base = next((p for p in pool if p.project == proposed.project), pool[0]) if proposed else pool[0]
     if ownership:
