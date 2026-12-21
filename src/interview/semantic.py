@@ -42,10 +42,18 @@ def sort_directions(text):
 
 def stated_guard(probe, variable, text):
     """Reduce explicit predicates on the asked variable to one unambiguous comparison."""
-    if re.search(r"\b(?:not|never|unless|approximately|around|about|or|without|except|between|but)\b|"
+    subject = rf"(?<![\w.]){re.escape(variable.casefold())}\b"
+    # Normalize only comparisons explicitly attached to this subject. A second
+    # explanation must reduce to the same predicate as the first.
+    words = {"greater than or equal to": ">=", "less than or equal to": "<=",
+             "greater than": ">", "less than": "<", "at least": ">=", "at most": "<=",
+             "equal to": "==", "not equal to": "!="}
+    comparison = subject + r" (?:is|must be) (" + "|".join(words) + r") (?=\d+\b)"
+    text = re.sub(comparison, lambda m: f"{variable.casefold()} {words[m[1]]} ", text)
+    if re.search(r"\b(?:not|never|unless|approximately|around|about|or|without|except|between|but|"
+                 r"false|incorrect|wrong|fails?|rejects?|skips?|\w+n['’]t)\b|"
                  r"\d[.,]\d|%|\bpercent\b|[-+]\s*\d", text):
         return None
-    subject = rf"(?<![\w.]){re.escape(variable.casefold())}\b"
     explicit = re.findall(subject + r"\s*(>=|<=|==|!=|>|<)\s*(\d+)\b", text)
     prose = re.findall(subject + r" (?:must be|is|equals?) (\d+)\b", text)
     conditions = set(explicit + [("==", n) for n in prose])
@@ -53,9 +61,10 @@ def stated_guard(probe, variable, text):
         return None
     op, number = conditions.pop()
     # Identical repetitions are fine. Different numbers, variables or bounds need a follow-up.
-    if (set(re.findall(r"\d+", text)) != {number}
+    if (set(re.findall(r"\d+", re.sub(subject, "", text))) != {number}
             or len(re.findall(r"[<>!=]+", text)) != len(explicit)
-            or re.search(r"\b(?:above|below|under|over|less|greater|higher|lower|least|most)\b", text)):
+            or re.search(r"\b(?:above|below|under|over|less|greater|higher|lower|least|most|"
+                         r"minimum|maximum|exceeds?)\b(?!-)", text)):
         return None
     return evaluate(probe, f"{variable} {op} {number}")
 

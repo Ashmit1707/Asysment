@@ -147,7 +147,8 @@ def evaluate(probe, answer):
         if guard and short:
             conditions = [(guard[1], *short.groups())]
         if guard and len(conditions) == 1 and guard[1] == conditions[0][0]:
-            if re.search(r"\d[.,]\d|%|\bpercent\b", text) or len(re.findall(r"\d+", text)) != 1:
+            context = re.sub(rf"\b{re.escape(guard[1])}\b", "", text)
+            if re.search(r"\d[.,]\d|%|\bpercent\b", text) or len(re.findall(r"\d+", context)) != 1:
                 return "unclear", "Confirm the exact comparison."
             _, op, number = conditions[0]
             if guard.groups() == conditions[0]:

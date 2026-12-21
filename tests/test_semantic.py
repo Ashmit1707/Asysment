@@ -88,6 +88,27 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(evaluate(probe, "Queue is not empty. Processing continues.")[0], "contradicted")
         self.assertEqual(evaluate(probe, "Queue is empty. Queue must not be empty.")[0], "unclear")
 
+    def test_predicate_restatements_in_prose(self):
+        for op, phrase in [(">", "greater than"), ("<", "less than"),
+                           (">=", "greater than or equal to"), ("<=", "less than or equal to"),
+                           ("==", "equal to"), ("!=", "not equal to")]:
+            with self.subTest(op=op):
+                probe = replace(self.guard, topic=f"branch queue2 {op} 37")
+                rule = f"The test is that queue2 is {phrase} 37."
+                repeated = f"The guard is queue2 {op} 37. When queue2 is {phrase} 37 it runs."
+                for text in (rule, repeated):
+                    self.assertEqual(interpret(probe, text)[0], "verified")
+                for extra in (" Actually queue2 is equal to 38.", " Or capacity is above 5.",
+                              " But I might be wrong.", " Unless the buffer is full."):
+                    self.assertIsNone(interpret(probe, repeated + extra))
+
+    def test_comparison_disagreement_is_not_confirmation(self):
+        for answer in ("size >= 8. In other words size is greater than 8.",
+                       "size >= 8. The maximum is 8.", "size >= 8. Unless size is 8.",
+                       "size >= 8. If size is at least 8 it skips the branch.",
+                       "size is at least 8. The cache is less than 8."):
+            self.assertIsNone(interpret(self.guard, answer), answer)
+
     def test_qualified_call_claim(self):
         topic = "call reset"
         probe = replace(self.guard, topic=topic, question=prompt(topic))
