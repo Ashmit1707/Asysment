@@ -1,0 +1,7 @@
+repo,path,line,direct,conversational,example,wrong
+pallets/markupsafe,src/markupsafe/__init__.py,336,format_spec is truthy,We raise an exception for any nonempty format string.,no,format_spec is falsy
+stretchr/testify,internal/spew/format.go,175,i > 0,The separator is written for every entry after the first.,no,i >= 0
+expressjs/compression,index.js,107,It calls writeHead to send the response headers with this.statusCode.,It sends the headers using writeHead with the current status code.,With statusCode set to 204 the call sends a 204 response header.,It calls readFile.
+rust-lang/semver,build.rs,12,compiler >= 80,This check includes compiler version 80 and all later versions.,yes,compiler > 80
+sindresorhus/got,source/core/index.ts,604,retryAfter < 0,The code clamps a negative retry delay to zero.,no,retryAfter <= 0
+apache/commons-csv,src/main/java/org/apache/commons/csv/CSVFormat.java,2460,delimiterLength < 2,We exit early for delimiters shorter than two characters.,no,delimiterLength <= 2

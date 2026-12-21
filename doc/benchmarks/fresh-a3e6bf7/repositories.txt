@@ -1,0 +1,6 @@
+python pallets/markupsafe spent 4e111271b1494995708a9e878a10829b5e10c7ba
+go stretchr/testify spent 87a7b9d57689f6579db2da795ab8deeab29cb724
+javascript expressjs/compression spent 0f9707417bd53d41a319fce8bdb80dfa08b435c8
+rust rust-lang/semver spent 9e60e4c214ce1d6df47e0db031eb5bf9453789d4
+typescript sindresorhus/got spent 4167819633e1f340d1279e35a9996676dcbbc35f
+java apache/commons-csv spent 67bc619ae41e1ebf9dcb9fe087e7dc1b43f745f3

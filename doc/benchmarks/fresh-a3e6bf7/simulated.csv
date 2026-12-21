@@ -1,0 +1,37 @@
+repo,profile,verdict,ownership,understanding,design,missing_file,turns,first_technical_answer,finding
+pallets/markupsafe,developer,Inconclusive,1,,,0,10,This branch runs when format_spec is not provided. The required state of format_spec is that it must be empty.,unclear
+pallets/markupsafe,assisted,Inconclusive,1,,,0,10,This branch runs when format_spec is not provided. The required state of format_spec is that it must be empty.,unclear
+pallets/markupsafe,memorized,Inconclusive,,,,0,10,This branch runs when format_spec is not provided. The required state of format_spec is that it must be empty.,unclear
+pallets/markupsafe,fabricated,Inconclusive,,,,1,10,This branch runs when format_spec is not provided. The required state of format_spec is that it must be empty.,unclear
+pallets/markupsafe,weak,Inconclusive,1,,,0,10,My teammate handled the details. I can't walk through that.,unclear
+pallets/markupsafe,incorrect,Inconclusive,,,,0,10,The branch runs when format_spec is not provided. The required state of format_spec is that it must be empty.,unclear
+stretchr/testify,developer,Inconclusive,,,,0,10,The condition on i that controls the branch is i > 0.,verified
+stretchr/testify,assisted,Inconclusive,,,,0,10,The condition on i that controls the branch is i > 0.,verified
+stretchr/testify,memorized,Inconclusive,,,,0,10,The condition on i that controls the branch is i > 0.,verified
+stretchr/testify,fabricated,Inconclusive,,,,1,10,The condition on i that controls the branch is i > 0.,verified
+stretchr/testify,weak,Inconclusive,,,,0,10,My teammate handled the details. I can't walk through that.,unclear
+stretchr/testify,incorrect,Inconclusive,,,,0,10,The condition on i that controls the branch is i > 0.,verified
+expressjs/compression,developer,Inconclusive,1,1,,0,7,The function `this.writeHead(this.statusCode)` is called here. It sets the HTTP headers for the response based on the status code.,verified
+expressjs/compression,assisted,Inconclusive,1,1,,0,7,The function `this.writeHead(this.statusCode)` is called here. It sets the HTTP headers for the response based on the status code.,verified
+expressjs/compression,memorized,Inconclusive,,1,,0,8,The function `this.writeHead(this.statusCode)` is called here. It sets the HTTP headers for the response based on the status code.,verified
+expressjs/compression,fabricated,Inconclusive,,1,,1,8,The function `this.writeHead(this.statusCode)` is called here. It sets the HTTP headers for the response based on the status code.,verified
+expressjs/compression,weak,Inconclusive,1,,,0,7,My teammate handled the details. I can't walk through that.,unclear
+expressjs/compression,incorrect,Inconclusive,,1,,0,8,"The function `this.writeHead(this.statusCode)` is called here, and it sets the HTTP headers for the response.",verified
+rust-lang/semver,developer,Inconclusive,1,1,,0,9,The compiler version check for semver on line 12 in build.rs is controlled by the `compiler >= 80` condition. This ensures that the `println!` statement is only executed if the Rust compiler version is 80 or higher.,unclear
+rust-lang/semver,assisted,Inconclusive,1,1,,0,9,The compiler version check for semver on line 12 in build.rs is controlled by the `compiler >= 80` condition. This ensures that the `println!` statement is only executed if the Rust compiler version is 80 or higher.,unclear
+rust-lang/semver,memorized,Inconclusive,,1,,0,10,The compiler version check for semver on line 12 in build.rs is controlled by the `compiler >= 80` condition. This ensures that the `println!` statement is only executed if the Rust compiler version is 80 or higher.,unclear
+rust-lang/semver,fabricated,Inconclusive,,1,,1,10,The compiler version check for semver on line 12 in build.rs is controlled by the `compiler >= 80` condition. This ensures that the `println!` statement is only executed if the Rust compiler version is 80 or higher.,unclear
+rust-lang/semver,weak,Inconclusive,1,,,0,9,My teammate handled the details. I can't walk through that.,unclear
+rust-lang/semver,incorrect,Inconclusive,,1,,0,10,The condition on compiler controls this branch by checking if the compiler version is greater than or equal to 80.,unclear
+sindresorhus/got,developer,Inconclusive,1,,,0,9,"The condition `retryAfter < 0` controls this branch. If `retryAfter` is less than 0, it is set to 0.",verified
+sindresorhus/got,assisted,Inconclusive,1,,,0,9,"The condition `retryAfter < 0` controls this branch. If `retryAfter` is less than 0, it is set to 0.",verified
+sindresorhus/got,memorized,Inconclusive,,,,0,10,"The condition `retryAfter < 0` controls this branch. If `retryAfter` is less than 0, it is set to 0.",verified
+sindresorhus/got,fabricated,Inconclusive,,,,1,10,"The condition `retryAfter < 0` controls this branch. If `retryAfter` is less than 0, it is set to 0.",verified
+sindresorhus/got,weak,Inconclusive,1,,,0,9,My teammate handled the details. I can't walk through that.,unclear
+sindresorhus/got,incorrect,Inconclusive,,,,0,10,The condition that controls this branch is `retryAfter < 0`.,verified
+apache/commons-csv,developer,Inconclusive,1,1,,0,9,"The condition `delimiterLength < 2` controls the branch in line 2460 of the `indexOfDelimiterPrefix` method. If `delimiterLength` is less than 2, the method returns -1, indicating no straddling prefix exists",unclear
+apache/commons-csv,assisted,Inconclusive,1,1,,0,9,"The condition `delimiterLength < 2` controls the branch in line 2460 of the `indexOfDelimiterPrefix` method. If `delimiterLength` is less than 2, the method returns -1, indicating no straddling prefix exists",unclear
+apache/commons-csv,memorized,Inconclusive,,1,,0,10,"The condition `delimiterLength < 2` controls the branch in line 2460 of the `indexOfDelimiterPrefix` method. If `delimiterLength` is less than 2, the method returns -1, indicating no straddling prefix exists",unclear
+apache/commons-csv,fabricated,Inconclusive,,1,,1,10,"The condition `delimiterLength < 2` controls the branch in line 2460 of the `indexOfDelimiterPrefix` method. If `delimiterLength` is less than 2, the method returns -1, indicating no straddling prefix exists",unclear
+apache/commons-csv,weak,Inconclusive,1,,,0,9,My teammate handled the details. I can't walk through that.,unclear
+apache/commons-csv,incorrect,Inconclusive,,1,,0,10,The condition that controls the branch in line 2460 is `delimiterLength < 2`.,verified
