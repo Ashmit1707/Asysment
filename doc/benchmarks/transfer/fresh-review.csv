@@ -1,0 +1,13 @@
+repo,path,line,answer,expected,rules,gpu
+mahmoud/boltons,boltons/statsutils.py,824,The branch runs when `format_bin` is `None`. This happens if `format_bin` is not provided. The required state for `format_bin` is that it should be a callable function.,unclear,unclear,unclear
+mahmoud/boltons,boltons/statsutils.py,824,"The branch runs when `format_bin` is not provided. This means `format_bin` is None, and the function will default to converting values to integers.",unclear,unclear,unclear
+chalk/chalk,benchmark.js,13,line 13: b.start(); This function initiates the benchmark timing.,verified,verified,verified
+chalk/chalk,benchmark.js,13,"The function `b.start()` is called here, which initializes the benchmark timer.",verified,verified,verified
+apache/commons-cli,src/main/java/org/apache/commons/cli/HelpFormatter.java,508,"The condition `width <= 0` controls the branch in line 508. If `width` is less than or equal to zero, the method returns the `appendable` unchanged.",verified,verified,verified
+apache/commons-cli,src/main/java/org/apache/commons/cli/HelpFormatter.java,508,The condition `width <= 0` controls the branch in line 508.,verified,verified,verified
+zeux/pugixml,src/pugixml.cpp,900,The condition `_data < 255` controls the branch in line 900 of src/pugixml.cpp. This checks if the integer input is less than 255.,verified,unclear,unclear
+zeux/pugixml,src/pugixml.cpp,900,The condition is that _data must be less than 255.,verified,unclear,unclear
+gorilla/mux,regexp.go,311,The condition `level < 0` controls the branch in line 311 of the `mux.go` file.,verified,verified,verified
+gorilla/mux,regexp.go,311,The condition `level < 0` controls the branch in line 311.,verified,verified,verified
+rust-lang/regex,regex-automata/src/dfa/dense.rs,2723,cnormal > 0 controls the branch by determining if swapping between special and normal states is necessary.,verified,verified,verified
+rust-lang/regex,regex-automata/src/dfa/dense.rs,2723,The condition on `cnormal` that controls this branch is that `cnormal` must be greater than zero.,verified,unclear,unclear

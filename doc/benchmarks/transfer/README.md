@@ -1,5 +1,23 @@
 # Source-based transfer check
 
+## One-shot results
+
+The scorer was frozen at `9ea5946` before the six fresh repositories were interviewed. The split is now spent. Each scenario was evaluated in rules and GPU modes. The earlier six blind repositories were excluded. The two blind sets have different projects and cannot measure a before-and-after improvement.
+
+| Full interview outcome | Development rules | Development GPU | Fresh rules | Fresh GPU |
+|---|---:|---:|---:|---:|
+| Developer and assisted Author verdicts | 10/28 | 12/28 | 4/12 | 4/12 |
+| Author verdicts among other profiles | 0/56 | 0/56 | 0/24 | 0/24 |
+| Fabricated file flagged | 14/14 | 14/14 | 6/6 | 6/6 |
+| Weak contributor with ownership credit only | 14/14 | 14/14 | 6/6 | 6/6 |
+| Developer understanding at level 2 | 7/14 | 9/14 | 2/6 | 3/6 |
+
+The previous runtime recognized 6/28 developer and assisted scenarios on the same development split in each mode. On fresh projects, both modes recognized Commons CLI and regex for each owner profile. Four repositories remained unresolved. The variable boundary answer on mux incorrectly said zero satisfies a strict negative comparison. Chalk also had a contradictory follow-up. The scorer missed valid comparisons in pugixml. The boltons answer mixed the input state with the default behavior. The results reflect the simulator's answers as well as scoring limitations.
+
+The [first-answer review](fresh-review.csv) covers 12 answers from the developer and deliberately incorrect profiles. I reviewed the cited operations before comparing findings. Both modes verified seven of ten correct responses and abstained on the two mixed boltons responses. One boltons answer conflated an absent callback with a required callable. The other described integer conversion where the default returns the input unchanged. The mux answer named the wrong file but correctly stated the requested predicate. Five of six supposedly incorrect responses correctly identified the operation or comparison. This sample does not estimate contradiction detection reliably.
+
+The [development](development.csv) and [fresh](fresh.csv) files record the paired results. The simulator and optional grader share Qwen weights. The developer and assisted profiles share technical answers when prompts match. Six repositories offer limited evidence for choosing a deployment. The rules default remains unchanged. The earlier Docker images and latency report predate this scorer.
+
 ## Evaluation plan
 
 Use the 14 development repositories from the [original experiment](../unseen/README.md) to diagnose response scoring. Keep the original blind projects retired. The six entries in [repositories.txt](repositories.txt) form a new one-shot evaluation. Each is a depth-40 checkout pinned before development. No downloaded project is executed. The new sample is small and purposive.
