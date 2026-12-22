@@ -4,6 +4,7 @@ import re
 import subprocess
 
 from src.interview.evaluation import UNCERTAIN
+from src.interview.edit_effect import effect_witness, guard_return
 from src.intelligence.code_analysis import LANGUAGES, operations
 
 
@@ -77,7 +78,7 @@ def enclosing_function(root, ref, answer):
     return bool(re.search(rf"\b{re.escape(name)}\b", answer.replace(ref["path"], "")))
 
 
-def line_origin(root, ref):
+def blame_line(root, ref):
     """Blame follows renames and gives the path as it was in the original commit."""
     line = ref["start_line"]
     try:
@@ -86,13 +87,18 @@ def line_origin(root, ref):
                                 "-L", f"{line},{line}", "HEAD", "--", ref["path"]],
                                cwd=root, capture_output=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired):
-        return None, None
+        return None, None, None
     if blame.returncode == 0:
         output = blame.stdout.decode(errors="replace")
         for line in output.splitlines():
             if line.startswith("filename "):
-                return output.partition(" ")[0], line.removeprefix("filename ")
-    return None, None
+                sha, original, *_ = output.splitlines()[0].split()
+                return sha, line.removeprefix("filename "), int(original)
+    return None, None, None
+
+
+def line_origin(root, ref):
+    return blame_line(root, ref)[:2]
 
 
 def personal_claim(answer):
@@ -112,58 +118,106 @@ def personal_claim(answer):
                 and not re.search(r"""\b(?:if|suppose|imagine|said|says|claimed|quoted)\s+['"“‘]?i\b|['"“‘]i\b""", text))
 
 
+def git_text(root, *args):
+    result = subprocess.run(["git", "-c", f"safe.directory={root}", "--literal-pathspecs", *args],
+                            cwd=root, capture_output=True, timeout=3)
+    if result.returncode:
+        raise OSError("Could not resolve change")
+    return result.stdout.decode(errors="replace")
+
+
+def renames(root, before, after):
+    fields = iter(git_text(root, "diff", "--no-ext-diff", "--no-textconv",
+                           "--name-status", "-z", "-M", before, after).split("\0"))
+    result = {}
+    for status in fields:
+        if not status:
+            break
+        path = next(fields)
+        if status.startswith("R"):
+            result[path] = next(fields)
+    return result
+
+
 def claimed_operation(root, project, sha, paths, answer, cited_line):
-    """Find a surviving operation added by the claimed revision outside the planned topic."""
-    named = [path for path in paths if path in answer and (root / path).suffix in (*LANGUAGES, ".h")]
-    if len(named) != 1:
-        return None
-    path = named[0]
-    file = root / path
+    """Locate a claimed file, and bind an unambiguous surviving edit to its original hunk."""
     try:
+        later = renames(root, sha, "HEAD")
+        parents = renames(root, sha + "^", sha)
+        aliases = {old for old in paths}
+        renamed = {parents.get(old, old) for old in aliases}
+        aliases.update(renamed)
+        aliases.update(later.get(path, path) for path in renamed)
+        named = {path for path in aliases if (root / path).suffix in (*LANGUAGES, ".h") and
+                 re.search(r"(?<![\w./-])" + re.escape(path) + r"(?![\w./-])", answer)}
+        if len(named) != 1:
+            return None
+        named_path = named.pop()
+        path = parents.get(named_path, named_path)
+        path = later.get(path, path)
+        file = root / path
         if not file.is_file() or not file.resolve().is_relative_to(root.resolve()):
             return None
-        patch = subprocess.run(["git", "-c", f"safe.directory={root}", "--literal-pathspecs",
-                                "diff", "--no-ext-diff", "--no-textconv", "-U0", sha + "^", sha,
-                                "--", path], cwd=root, capture_output=True, timeout=3)
-        if patch.returncode:
+        if git_text(root, "cat-file", "-t", f"HEAD:{path}").strip() != "blob":
             return None
-        diff = patch.stdout.decode(errors="replace")
-        added = {line[1:] for line in diff.splitlines()
-                 if line.startswith("+") and not line.startswith("+++")}
         body = file.read_text(errors="replace")
-    except (OSError, subprocess.TimeoutExpired):
+        lines = body.splitlines()
+        historical = next((old for old, new in later.items() if new == path), path)
+        old_path = next((old for old, new in parents.items() if new == historical), historical)
+        diff = git_text(root, "diff", "--no-ext-diff", "--no-textconv", "-M", "-U0",
+                        sha + "^", sha, "--", old_path, historical)
+        # A file and revision claim can be verified even when its specific edit is unspecified.
+        # It carries no code line and therefore cannot corroborate authorship.
+        file_match = (None, "", (), (), named_path) if diff and cited_line is None else None
+        hunks = re.split(r"(?m)^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@[^\n]*\n", diff)
+        added = {}
+        pairs = {}
+        for old_line, new_line, hunk in zip(hunks[1::3], hunks[2::3], hunks[3::3]):
+            changes = [line for line in hunk.splitlines() if line.startswith(("+", "-"))]
+            for offset, line in enumerate(line[1:] for line in changes if line.startswith("+")):
+                added[int(new_line) + offset] = line
+            if len(changes) == 2 and changes[0].startswith("-") and changes[1].startswith("+"):
+                pairs[int(new_line)] = (int(old_line), changes[0][1:].strip(), changes[1][1:].strip())
+        # Resolve old names against original line numbers, and current names against HEAD lines.
+        candidates = []
+        added_text = set(added.values())
+        topics = list(operations(path, body))
+        for number, current in enumerate(lines, 1):
+            if cited_line is not None and named_path == path and number != cited_line:
+                continue
+            if current not in added_text:
+                continue
+            ref = dict(type="code", repo=project, path=path, start_line=number, end_line=number)
+            candidates.append(ref)
+        # Avoid a large number of blame calls for ambiguous repeated lines.
+        if len(candidates) > 8:
+            return file_match
+        matches = []
+        for ref in candidates:
+            origin, source_path, original = blame_line(root, ref)
+            if (origin, source_path) != (sha, historical) or original not in added:
+                continue
+            if cited_line is not None and named_path != path and original != cited_line:
+                continue
+            if added[original] != lines[ref["start_line"] - 1]:
+                continue
+            operations_here = {f"{kind} {value}" for line, kind, value in topics if line == ref["start_line"]}
+            operation = operations_here.pop() if len(operations_here) == 1 else ""
+            edit, witness = (), ()
+            if original in pairs:
+                old_line, before, after = pairs[original]
+                if before and after and before != after and max(len(before), len(after)) <= 240:
+                    edit = before, after
+                    if file.suffix == ".py":
+                        previous = git_text(root, "show", f"{sha}^:{old_path}")
+                        revised = git_text(root, "show", f"{sha}:{historical}")
+                        if guard_return(revised, original) == guard_return(body, ref["start_line"]):
+                            witness = effect_witness(previous, revised, old_line, original)
+            if edit or operation:
+                matches.append((ref, operation, edit, witness, named_path))
+        return matches[0] if len(matches) == 1 else file_match
+    except (OSError, subprocess.TimeoutExpired, StopIteration):
         return None
-    lines = body.split("\n")
-    if cited_line is not None:
-        number = cited_line
-        if not 1 <= number <= len(lines):
-            return None
-        current = lines[number - 1]
-        ref = dict(type="code", repo=project, path=path, start_line=number, end_line=number)
-        if current not in added or line_origin(root, ref) != (sha, path):
-            return None
-        # Only pair a unique one-line replacement. A larger hunk can mix independent edits.
-        hunks = re.split(r"(?m)^@@ .*?@@[^\n]*\n", diff)[1:]
-        pairs = [h.splitlines() for h in hunks if "+" + current in h.splitlines()]
-        if len(pairs) == 1 and len(pairs[0]) == 2 and pairs[0][0].startswith("-"):
-            before, after = pairs[0][0][1:].strip(), current.strip()
-            if before and after and before != after and max(len(before), len(after)) <= 240:
-                topics = {f"{kind} {value}" for line, kind, value in operations(path, body)
-                          if line == number}
-                # Multiple calls on a line make "which call?" ambiguous.
-                operation = topics.pop() if len(topics) == 1 else ""
-                return ref, operation, (before, after)
-    for number, kind, value in operations(path, body):
-        if cited_line is not None and number != cited_line:
-            continue
-        if lines[number - 1] not in added:
-            continue
-        ref = dict(type="code", repo=project, path=path, start_line=number, end_line=number)
-        if line_origin(root, ref) == (sha, path):
-            return ref, f"{kind} {value}", ()
-        # Repeated source lines can have different origins. Bound the Git work per turn.
-        break
-    return None
 
 
 def check_change(root, project, changes, refs, answer):
@@ -184,6 +238,15 @@ def check_change(root, project, changes, refs, answer):
         cited_line = int(cited[0]) if cited else None
         if cited_line is not None:
             files = [r for r in files if cited_line == r["start_line"]]
+        claimed = claimed_operation(root, project, sha, changes[sha], answer, cited_line)
+        if claimed:
+            ref, topic, edit, witness, named_path = claimed
+            if ref is None:
+                refs[:] = [r for r in refs if r["type"] != "code"]
+                return ("verified", f"The revision changes {named_path}. Identify one specific edit.",
+                        None, (topic, edit, witness, named_path))
+            refs[:] = [ref] + [r for r in refs if r["type"] != "code"]
+            return "verified", "The cited line appears in the change from the parent revision.", "revision", (topic, edit, witness, named_path)
         touched = None
         for ref in files:
             origin, path = line_origin(root, ref)
@@ -192,11 +255,6 @@ def check_change(root, project, changes, refs, answer):
                 return "verified", f"The cited line traces to {location} in this revision.", "revision"
             if ref["path"] in changes[sha]:
                 touched = ref["path"]
-        claimed = claimed_operation(root, project, sha, changes[sha], answer, cited_line)
-        if claimed:
-            ref, topic, edit = claimed
-            refs[:] = [ref] + [r for r in refs if r["type"] != "code"]
-            return "verified", "The cited line appears in the change from the parent revision.", "revision", (topic, edit)
         if touched:
             return "verified", f"The revision touches {touched}. Personal authorship remains open.", None
         return "unclear", "The revision exists. Identify the file and behavior changed.", None

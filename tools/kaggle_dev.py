@@ -80,6 +80,8 @@ def run(payload):
             subprocess.run([python, *args], cwd=project, env=env, check=True, stdout=stdout)
 
         execute("--version")
+        with (output / "effect-controls.csv").open("w") as stream:
+            execute("-m", "tools.benchmark_edit_effect", stdout=stream)
         execute("-m", "tools.development_interviews", lab, output / "paired.csv")
         with (output / "edits.csv").open("w") as stream:
             execute("-m", "tools.check_edit_controls", lab, stdout=stream)

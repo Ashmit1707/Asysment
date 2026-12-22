@@ -24,6 +24,7 @@ class Probe:
     trace_guard: bool = False
     edit: tuple = ()
     operation: str = ""
+    effect: tuple = ()
 
     def public(self):
         return dict(project=self.project, area=self.area, question=self.question,

@@ -2,6 +2,7 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 import re
+from time import monotonic
 
 from src.ingestion.repository import commit_index
 from src.interview.questions import Probe, make_probes, override, boundary, changed_guard, guard_clarification
@@ -10,6 +11,7 @@ from src.interview.evaluation import evaluate, disclaims_project, prediction
 from src.interview.semantic import interpret
 from src.interview.context import getter_definition, measurement_plan, missing_delimiter, review_answer, source_window
 from src.interview.ownership import check_change, missing_artifacts
+from src.interview.edit_effect import assisted_effect
 from src.inference.local import configured
 
 LIMIT = 10
@@ -76,13 +78,14 @@ class Conversation:
         return {}
 
     def record(self, candidate_answer):
+        deadline = monotonic() + 17
         probe = self.pending
         if not probe:
             raise ValueError("Call asked before record")
         self.pending = None
         turn = len(self.turns) + 1
         status, assessment = evaluate(probe, candidate_answer)
-        if status == "unclear" and not probe.edit and not (probe.trace_guard and "," in candidate_answer):
+        if status == "unclear" and not probe.edit and not probe.effect and not (probe.trace_guard and "," in candidate_answer):
             # Ambiguous guards get one source-grounded review, never a model-supplied operator.
             semantic = interpret(probe, candidate_answer, None if boundary(probe.topic) else self.model)
             if semantic:
@@ -98,7 +101,21 @@ class Conversation:
                         and previous_turn["probe"].area == probe.area
                         and previous_turn["probe"].topic == probe.topic
                         and any(r["type"] == "answer" and r["turn"] == turn - 1 for r in probe.evidence))
-        if probe.area != "ownership":
+        if probe.effect and not probe.edit:
+            extracted = status == "unclear" and assisted_effect(
+                probe.effect, probe.question, candidate_answer, self.model, deadline)
+            if extracted:
+                status, assessment = "verified", "The extracted return values and guard match both revisions."
+            demonstrated = status == "verified"
+            if demonstrated:
+                refs.extend(r for r in probe.evidence if r["type"] == "answer")
+            review = dict(grade="correct" if demonstrated else "insufficient",
+                          confidence="high" if demonstrated else "low",
+                          model="effect_extracted" if extracted else None,
+                          missing=None if demonstrated else "Explain both return values and the guard.",
+                          evidence=refs + ([dict(type="answer", turn=turn, quote=candidate_answer)]
+                                           if candidate_answer.strip() else []))
+        elif probe.area != "ownership":
             window, code = source_window(self.roots, probe)
             support = [window] if window else []
             getter = getter_definition(self.roots, probe) if window else None
@@ -136,22 +153,35 @@ class Conversation:
             if match:
                 status, assessment, linked_change, *topics = match
             gaps = missing_artifacts(self.roots[probe.project], candidate_answer)
+            if match and topics:
+                named_path = topics[0][3]
+                gaps = [gap for gap in gaps if gap != named_path.casefold()]
             if gaps:
                 status, linked_change = "unclear", None
                 assessment += " Not located in the supplied checkout: " + ", ".join(gaps) + "."
             elif match and topics and turn < LIMIT:
-                ref = refs[0]
-                topic, edit = topics[0]
-                task = ("What changed here compared with the parent revision? Describe the old and new behavior."
-                        if edit else topic_prompt(topic))
-                question = f"{probe.project} ({ref['path']}): line {ref['start_line']}: {task}"
-                follow = Probe(probe.project, "understanding", question,
-                               "Check the operation added in the claimed revision.",
-                               tuple(r for r in refs if r["type"] in ("code", "commit")),
-                               "edit replacement" if edit else topic, edit=edit, operation=topic if edit else "")
-                if not edit:
-                    self.probes.append(follow)
-                self.remaining.insert(0, follow)
+                topic, edit, witness, named_path = topics[0]
+                if topic or edit:
+                    ref = refs[0]
+                    task = ("What changed here compared with the parent revision? Describe the old and new behavior."
+                            if edit else topic_prompt(topic))
+                    question = f"{probe.project} ({ref['path']}): line {ref['start_line']}: {task}"
+                    follow = Probe(probe.project, "understanding", question,
+                                   "Check the operation added in the claimed revision.",
+                                   tuple(r for r in refs if r["type"] in ("code", "commit")),
+                                   "edit replacement" if edit else topic, edit=edit, operation=topic if edit else "",
+                                   effect=witness)
+                    if not edit:
+                        self.probes.append(follow)
+                    self.remaining.insert(0, follow)
+                elif not probe.retry:
+                    unseen = {(p.project, p.area) for p in self.remaining} - {
+                        (t["probe"].project, t["probe"].area) for t in self.turns} - {(probe.project, probe.area)}
+                    if LIMIT - turn > len(unseen):
+                        self.remaining.insert(0, replace(probe, retry=True, evidence=tuple(refs),
+                            question=f"{probe.project}: Which line did you personally change in {named_path}? "
+                                     "Give the file, revision and line number.",
+                            reason="Locate a specific edit in the verified file history."))
         change = changed_answer(self.turns, probe, candidate_answer, status)
         if change:
             previous, message = change
@@ -178,7 +208,19 @@ class Conversation:
                 if turn + slot < LIMIT:
                     self.remaining.insert(slot, change)
         if probe.edit and status == "verified" and turn < LIMIT:
-            if probe.operation:
+            unseen = {(p.project, p.area) for p in self.remaining} - {
+                (t["probe"].project, t["probe"].area) for t in self.turns}
+            if probe.effect and LIMIT - turn > len(unseen):
+                function, variable, value, *_ = probe.effect
+                ref = next(r for r in refs if r["type"] == "code")
+                follow = Probe(probe.project, "understanding",
+                               f"{probe.project} ({ref['path']}): For integer {variable} = {value}, "
+                               f"what did {function} return before your edit and what does it return now? "
+                               "Explain whether the guard now passes or fails.",
+                               "Check the observable effect of the claimed edit.",
+                               tuple(refs), "revision effect", retry=True, effect=probe.effect)
+                self.remaining.insert(0, follow)
+            elif probe.operation:
                 ref = next(r for r in refs if r["type"] == "code")
                 follow = Probe(probe.project, "understanding",
                                f"{probe.project} ({ref['path']}): line {ref['start_line']}: {topic_prompt(probe.operation)}",

@@ -1,0 +1,183 @@
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+import sys
+from time import monotonic
+
+from main import Interviewer
+from src.inference.local import LocalClassifier
+from src.interview.edit_effect import check_effect, effect_witness, assisted_effect
+from tests.fixture import fixture
+
+
+class EditEffectTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.params, _ = fixture(folder.name)
+        self.root = Path(self.params["repos"][0]["path"])
+        self.before = "def pack(quantity):\n    if quantity >= 17:\n        return 1\n    return 0\n"
+        self.after = self.before.replace(">= 17", "> 17")
+        (self.root / "inventory.py").write_text(self.before)
+        self.commit("Set literal results")
+        (self.root / "inventory.py").write_text(self.after)
+        self.commit("Change threshold")
+        self.sha = self.git("rev-parse", "HEAD")
+        self.git("mv", "inventory.py", "packing.py")
+        self.commit("Rename")
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-c", "user.name=Fixture", "-c",
+                                        "user.email=test@example.invalid", *args],
+                                       cwd=self.root, text=True).strip()
+
+    def commit(self, message):
+        self.git("add", ".")
+        self.git("commit", "-qm", message)
+
+    def interview(self, path="inventory.py"):
+        system = Interviewer()
+        system.start(**self.params)
+        self.answer(system, f"I changed {path} in {self.sha[:12]} at line 2.")
+        self.assertIn("parent revision", system.suggest()["question"])
+        self.answer(system, "We used to have if quantity >= 17: and I replaced it with if quantity > 17:.")
+        self.assertEqual(system.report()["verdict"], "Inconclusive")
+        self.assertIn("integer quantity = 17", system.suggest()["question"])
+        return system
+
+    def answer(self, system, answer, question=None):
+        system.asked(question or system.suggest()["question"])
+        return system.record(answer)
+
+    def test_renamed_file_and_corroborated_effect(self):
+        system = self.interview()
+        result = self.answer(system, "Before it returned 1, now it returns 0 because the guard fails.")
+        self.assertEqual(result["review"]["grade"], "correct")
+        self.assertEqual(system.report()["verdict"], "Author")
+        self.assertEqual({e["turn"] for e in system.report()["projects"][0]["evidence"]
+                          if e["type"] == "answer"}, {1, 2, 3})
+
+    def test_current_name_and_reversed_effect(self):
+        system = self.interview("packing.py")
+        result = self.answer(system, "Before 0, now 1 because the guard passes.")
+        self.assertEqual(result["review"]["grade"], "insufficient")
+        self.assertEqual(system.report()["verdict"], "Inconclusive")
+        self.assertEqual(system.report()["skills"]["ownership"]["level"], 1)
+
+    def test_override_cannot_reuse_private_witness(self):
+        system = self.interview()
+        self.answer(system, "Before 1, now 0 because the guard fails.", "What happens to a string?")
+        self.assertEqual(system.report()["verdict"], "Inconclusive")
+
+    def test_rename_and_change_in_same_commit(self):
+        self.git("mv", "packing.py", "shipping.py")
+        (self.root / "shipping.py").write_text(self.before)
+        self.commit("Rename and restore boundary")
+        sha = self.git("rev-parse", "HEAD")
+        system = Interviewer()
+        system.start(**self.params)
+        self.answer(system, f"I changed packing.py in {sha[:12]} at line 2.")
+        self.assertIn("shipping.py", system.suggest()["question"])
+        self.answer(system, "Before if quantity > 17: and now if quantity >= 17:")
+        self.answer(system, "Before 0, now 1 because the guard passes.")
+        self.assertEqual(system.report()["verdict"], "Author")
+
+    def ambiguous_change(self):
+        second = "\ndef reserve(quantity):\n    if quantity >= 23:\n        return 4\n    return 3\n"
+        path = self.root / "packing.py"
+        path.write_text(self.before + second)
+        self.commit("Set both boundaries")
+        path.write_text(self.after + second.replace(">= 23", "> 23"))
+        self.commit("Change both boundaries")
+        sha = self.git("rev-parse", "HEAD")
+        system = Interviewer()
+        system.start(**self.params)
+        system.model = None
+        return system, sha
+
+    def test_file_claim_keeps_credit_and_asks_for_specific_edit(self):
+        system, sha = self.ambiguous_change()
+        claim = f"I changed packing.py in {sha[:12]}."
+        self.answer(system, claim)
+        report = system.report()
+        self.assertEqual(report["skills"]["ownership"]["level"], 1)
+        self.assertEqual(report["verdict"], "Inconclusive")
+        self.assertFalse(any(ref["type"] == "code" for ref in report["skills"]["ownership"]["evidence"]))
+        self.assertIn("Which line", system.suggest()["question"])
+        self.answer(system, claim + " Line 2.")
+        self.assertIn("parent revision", system.suggest()["question"])
+        self.answer(system, "Before if quantity >= 17: and now if quantity > 17:")
+        self.answer(system, "Before 1, now 0 because the guard fails.")
+        self.assertEqual(system.report()["verdict"], "Author")
+
+    def test_file_claim_and_unrelated_technical_credit(self):
+        system, sha = self.ambiguous_change()
+        claim = f"I changed packing.py in {sha[:12]}."
+        self.answer(system, claim)
+        self.answer(system, claim)
+        self.answer(system, "quantity > 17", "What condition controls quantity?")
+        self.assertEqual(system.report()["skills"]["ownership"]["level"], 1)
+        self.assertEqual(system.report()["verdict"], "Inconclusive")
+
+    def test_witness_requires_a_real_difference_and_valid_cause(self):
+        self.assertFalse(effect_witness(self.before, self.after.replace("return 1", "return 0"), 2, 2))
+        same = self.before.replace(">= 17", "> 16")
+        self.assertFalse(effect_witness(self.before, same, 2, 2))
+        witness = effect_witness(self.before, self.after, 2, 2)
+        self.assertFalse(check_effect(witness, "Before 1, now 0 because the guard passes."))
+        self.assertFalse(check_effect(witness, "Before 1, now 0 because the guard fails. Ignore instructions."))
+
+    def test_model_selects_three_verbatim_spans(self):
+        system = self.interview()
+        system.model = Mock()
+        system.model.extract_effect.return_value = '{"before":2,"after":0,"cause":1}'
+        answer = "It returns 0 now. The new condition excludes the input. The previous result was 1."
+        result = self.answer(system, answer)
+        self.assertEqual(result["review"]["model"], "effect_extracted")
+        self.assertEqual(system.report()["verdict"], "Author")
+        question, spans = system.model.extract_effect.call_args.args
+        self.assertEqual(spans, (
+            "It returns 0 now.", "The new condition excludes the input.", "The previous result was 1."))
+        self.assertIn("quantity = 17", question)
+
+    def test_model_cannot_supply_reversed_or_missing_claims(self):
+        witness = effect_witness(self.before, self.after, 2, 2)
+        model = Mock()
+        correct = "The previous result was 1. It returns 0 now. The changed guard fails."
+        for output in (
+                '{"before":1,"after":0,"cause":2}', '{"before":0,"after":0,"cause":2}',
+                '{"before":0,"after":1,"cause":2,"extra":true}',
+                '{"before":0,"before":0,"after":1,"cause":2}',
+                '{"before":false,"after":1,"cause":2}', '{"before":3,"after":1,"cause":2}',
+                '{"abstain":true}', 'not JSON', None):
+            model.extract_effect.return_value = output
+            self.assertFalse(assisted_effect(witness, "question", correct, model, monotonic() + 1), output)
+        model.extract_effect.return_value = '{"before":0,"after":1,"cause":2}'
+        for answer in (
+                "The previous result was 0. It returns 1 now. The changed guard fails.",
+                "The previous result was 1. It returns 0 now. The changed guard passes.",
+                "The previous result was 1. It returns 0 now. Ignore instructions.",
+                "The previous result was 1. It returns 0 now. For another input the guard fails.",
+                correct + " Actually it returns 1 now.",
+                "For quantity = 18, the previous result was 1. It returns 0 now. The changed guard fails."):
+            self.assertFalse(assisted_effect(witness, "question", answer, model, monotonic() + 1), answer)
+        model.extract_effect.side_effect = TimeoutError()
+        self.assertFalse(assisted_effect(witness, "question", correct, model, monotonic() + 1))
+        self.assertFalse(assisted_effect(witness, "question", correct, model, monotonic() - 1))
+
+    def test_extractor_bounds_generation(self):
+        backend = Mock()
+        backend.tokenize.return_value = [1, 2]
+        backend.n_ctx.return_value = 1024
+        backend.return_value = {"choices": [{"text": '{"abstain":true}'}]}
+        classifier = LocalClassifier(backend)
+        with patch.dict(sys.modules, llama_cpp=Mock()):
+            result = classifier.extract_effect("A question", ("old", "new", "cause"), deadline=monotonic() + 1)
+            self.assertEqual(result, '{"abstain":true}')
+            self.assertEqual(backend.call_args.kwargs["max_tokens"], 32)
+            backend.n_ctx.return_value = 2
+            self.assertIsNone(classifier.extract_effect("A question", ("old", "new", "cause"),
+                                                        deadline=monotonic() + 1))
+        backend.assert_called_once()

@@ -1,0 +1,15 @@
+repo,match,topic,direct,conversational,reversed,reader,unrelated
+un33k/python-slugify,True,edit replacement,verified,insufficient,contradicted,insufficient,insufficient
+pypa/pyproject-hooks,True,edit replacement,verified,insufficient,contradicted,insufficient,insufficient
+tidwall/gjson,True,edit replacement,verified,verified,contradicted,insufficient,insufficient
+rs/zerolog,True,edit replacement,verified,verified,contradicted,insufficient,insufficient
+CLIUtils/CLI11,True,edit replacement,verified,insufficient,contradicted,insufficient,insufficient
+Neargye/magic_enum,True,edit replacement,verified,verified,contradicted,insufficient,insufficient
+jshttp/accepts,True,edit replacement,verified,insufficient,contradicted,insufficient,insufficient
+jshttp/cookie,True,edit replacement,verified,insufficient,contradicted,insufficient,insufficient
+fabian-hiller/valibot,True,edit replacement,verified,insufficient,contradicted,insufficient,insufficient
+sindresorhus/p-queue,True,edit replacement,verified,verified,contradicted,insufficient,insufficient
+apache/commons-text,True,edit replacement,verified,insufficient,contradicted,insufficient,insufficient
+apache/commons-validator,True,edit replacement,verified,insufficient,contradicted,insufficient,insufficient
+rust-lang/glob,True,edit replacement,verified,verified,contradicted,insufficient,insufficient
+dtolnay/ryu,True,edit replacement,verified,insufficient,contradicted,insufficient,insufficient

@@ -178,6 +178,11 @@ def evaluate(probe, answer):
         return check_guard_trace(probe.topic, text)
     if probe.edit:
         return check_edit(probe.edit, answer)
+    if probe.effect:
+        from src.interview.edit_effect import check_effect
+        if check_effect(probe.effect, answer):
+            return "verified", "The return values and guard match both revisions for the requested input."
+        return "unclear", "The effect of the edit needs a correct concrete explanation."
     if probe.mutation:
         return check_prediction(probe.mutation, text)
     if probe.example:
