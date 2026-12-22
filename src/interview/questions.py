@@ -160,9 +160,17 @@ def make_probes(projects):
         if not topics:
             technical.append(Probe(name, "understanding", f"In {name}, what input reaches {location} and what comes out?",
                                     "Trace the actual data flow.", (anchor,)))
-        design.append(Probe(name, "design_reasoning",
-            f"In {name}, what would break first in {location} if the input grew tenfold?",
-            "Test a design trade-off under a changed constraint.", (anchor,)))
+        rework = next((s for s in statements if s["text"].endswith("replaced earlier code.")), None)
+        if rework:
+            ref, sha = rework["evidence"][0], rework["text"].split()[1]
+            design.append(Probe(name, "design_reasoning",
+                f"In {name}, commit {sha} replaced code at {' '.join(ref['path'].split())} line {ref['start_line']}. "
+                "What problem did that solve, and what alternative did you consider?",
+                "Ask about a decision recorded in the project history.", (ref,)))
+        else:
+            design.append(Probe(name, "design_reasoning",
+                f"In {name}, what would break first in {location} if the input grew tenfold?",
+                "Test a design trade-off under a changed constraint.", (anchor,)))
         failed = next((s for s in statements if s["text"].startswith("Build failed.")), None)
         matches = [s for s in statements if s["text"].startswith("Probe ")]
         match = next((s for s in matches if any(e in facts.values() and e.get("path") == location

@@ -3,6 +3,7 @@ import re
 
 from src.ingestion.repository import scan
 from src.intelligence.absence import check_absence
+from src.intelligence.rework import latest_rework
 from src.intelligence.retrieval import linked, select_operations
 from src.intelligence.code_analysis import LANGUAGES, symbols
 
@@ -112,6 +113,11 @@ def prepare_project(repo, build, bullets, needs):
             statements.append({"text": f"Probe {label} using {', '.join(related)}.",
                                "evidence": [{"type": "job_description", "quote": need["quote"]},
                                             *related.values()]})
+    rework = latest_rework(Path(repo["path"]))
+    if rework:
+        statements.append({"text": f"Commit {rework['sha']} replaced earlier code.",
+                           "evidence": [dict(type="code", repo=name, path=rework["path"],
+                                             start_line=rework["line"], end_line=rework["line"])]})
     overview = ", ".join(languages) or "Source language unresolved"
     if features:
         overview += " — " + ", ".join(features)

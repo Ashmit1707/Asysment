@@ -1,0 +1,36 @@
+"""Synthetic repositories only."""
+import unittest
+
+from src.intelligence.rework import latest_rework
+from tests.test_claim_absence import repo
+
+BASE = "def total(items):\n    out = 0\n    for i in items:\n        out += i\n    return out\n"
+FIXED = BASE.replace("out += i", "out += i or 0")
+
+
+class Rework(unittest.TestCase):
+    def test_replaced_line_that_survives(self):
+        found = latest_rework(repo({"a.py": BASE}, {"a.py": FIXED}))
+        self.assertEqual((found["path"], found["line"]), ("a.py", 4))
+
+    def test_line_number_is_the_current_one(self):
+        found = latest_rework(repo({"a.py": BASE}, {"a.py": FIXED}, {"a.py": "import os\n" + FIXED}))
+        self.assertEqual(found["line"], 5)
+
+    def test_ignores_initial_commit_and_pure_additions(self):
+        self.assertIsNone(latest_rework(repo({"a.py": BASE})))
+        self.assertIsNone(latest_rework(repo({"a.py": BASE}, {"a.py": BASE + "\nX = 1\n"})))
+
+    def test_ignores_comments_whitespace_tests_and_docs(self):
+        for name, old, new in (("a.py", "# one\nx = 1\n", "# two\nx = 1\n"),
+                               ("a.js", "let x=1;\n", "let x = 1;\n"),
+                               ("tests/test_a.py", "x = 1\n", "x = 2\n"),
+                               ("README.md", "one\n", "two\n")):
+            self.assertIsNone(latest_rework(repo({name: old}, {name: new})), name)
+
+    def test_ignores_work_later_removed(self):
+        self.assertIsNone(latest_rework(repo({"a.py": BASE}, {"a.py": FIXED}, {"a.py": None})))
+
+
+if __name__ == "__main__":
+    unittest.main()
