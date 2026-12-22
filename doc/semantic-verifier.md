@@ -2,6 +2,11 @@
 
 Design for implementation against `07a3f5a`. Scoring stays frozen during this step.
 
+Implementation status: revision `2730391` extends the static checks to
+supported multi-language guards and arithmetic. See [current checkpoint](checkpoint.md)
+and [version 6 results](benchmarks/effect-t4-v6/README.md). Opaque changes
+still abstain. The subsequent test-assertion experiment remains unverified.
+
 ## Why start with the question
 
 In the rules runs in [the development results](benchmarks/development-dec/after.csv),

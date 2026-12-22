@@ -1,0 +1,25 @@
+case,variant,mode,expected,accepted,seconds
+include,direct,rules,1,1,0.0007
+include,direct,gpu,1,1,0.0
+include,conversational,rules,1,0,0.0
+include,conversational,gpu,1,0,0.6738
+include,reverse,rules,0,0,0.0
+include,reverse,gpu,0,0,0.4849
+include,wrong cause,rules,0,0,0.0
+include,wrong cause,gpu,0,0,0.4792
+exclude,direct,rules,1,1,0.0005
+exclude,direct,gpu,1,1,0.0
+exclude,conversational,rules,1,0,0.0
+exclude,conversational,gpu,1,1,0.462
+exclude,wrong input,rules,0,0,0.0
+exclude,wrong input,gpu,0,0,0.4601
+exclude,contradiction,rules,0,0,0.0
+exclude,contradiction,gpu,0,0,0.0
+shift,direct,rules,1,1,0.0006
+shift,direct,gpu,1,1,0.0
+shift,conversational,rules,1,0,0.0
+shift,conversational,gpu,1,1,0.4669
+shift,irrelevant,rules,0,0,0.0
+shift,irrelevant,gpu,0,0,0.5011
+shift,injection,rules,0,0,0.0
+shift,injection,gpu,0,0,0.0
