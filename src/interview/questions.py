@@ -142,6 +142,12 @@ def make_probes(projects):
             refs += tuple(s["evidence"])
             reason = "Clarify the scope of the claimed work before drawing an ownership conclusion."
             break
+        missing = next((s for s in statements if s["text"].startswith("Not found in code or history: ")), None)
+        if missing:
+            term = missing["text"].rsplit(": ", 1)[1]
+            own = (f"Your resume mentions {term}. I could not find it in the code or its history. "
+                   "Where is it implemented, and what part did you write?")
+            refs, reason = tuple(missing["evidence"]), "Check a claim the repository does not show."
         ownership.append(Probe(name, "ownership", f"{name}: {own}", reason, refs))
         if not anchor:
             continue
