@@ -21,6 +21,10 @@ Next:
 
 Guard against overfitting throughout. `RESEARCH.md` and `SOLUTION.md` are written by the participant only.
 
+History-based question (`src/intelligence/rework.py`): replaces the "tenfold" design question when a surviving commit reworked a logic line. Commit messages are not used. 119 tests pass. The filter was tightened twice after seeing sample output, so those samples are not independent evidence, and some picks are still routine loops.
+
+Open: in rules mode, open design answers are almost always graded "unclear", so `design_reasoning` stays blank. Item 1 is partly done; answer grading (items 2 and 3) is next.
+
 The sections below are older.
 
 ## Evidence
