@@ -7,7 +7,10 @@ from src.interview.evaluation import UNCERTAIN
 from src.intelligence.code_analysis import LANGUAGES, operations
 
 
-CLAIM = re.compile(r"\bi (?:wrote|changed|added|fixed|implemented|built|modified|made)\b", re.I)
+CLAIM = re.compile(
+    r"\bi (?:(?:reviewed|checked|tested|validated|designed|planned|debugged)"
+    r"(?: (?:it|this|that|the (?:code|proposal|approach|design|patch)))?,? (?:and|then|and then) )?"
+    r"(?:wrote|changed|added|fixed|implemented|built|modified|made)\b", re.I)
 
 
 def missing_artifacts(root, answer):
@@ -145,7 +148,11 @@ def claimed_operation(root, project, sha, paths, answer, cited_line):
         if len(pairs) == 1 and len(pairs[0]) == 2 and pairs[0][0].startswith("-"):
             before, after = pairs[0][0][1:].strip(), current.strip()
             if before and after and before != after and max(len(before), len(after)) <= 240:
-                return ref, "edit replacement", (before, after)
+                topics = {f"{kind} {value}" for line, kind, value in operations(path, body)
+                          if line == number}
+                # Multiple calls on a line make "which call?" ambiguous.
+                operation = topics.pop() if len(topics) == 1 else ""
+                return ref, operation, (before, after)
     for number, kind, value in operations(path, body):
         if cited_line is not None and number != cited_line:
             continue

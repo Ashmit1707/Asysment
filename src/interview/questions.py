@@ -23,6 +23,7 @@ class Probe:
     boundary_turn: int = 0
     trace_guard: bool = False
     edit: tuple = ()
+    operation: str = ""
 
     def public(self):
         return dict(project=self.project, area=self.area, question=self.question,

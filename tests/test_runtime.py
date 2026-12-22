@@ -14,6 +14,17 @@ from src.intelligence.retrieval import linked, select_operations
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_coordinated_claim_preserves_the_actor(self):
+        from src.interview.ownership import personal_claim
+
+        for claim in ("I reviewed the design and built the service.",
+                      "I tested it, then fixed the parser.", "I planned and implemented the change."):
+            self.assertTrue(personal_claim(claim))
+        for claim in ("I checked it and she implemented the change.", "I reviewed the code.",
+                      "I checked it and never implemented the change.",
+                      "Suppose I designed and built the service."):
+            self.assertFalse(personal_claim(claim))
+
     def test_line_specific_change_needs_direction_and_independent_evidence(self):
         self.start()
         repo = Path(self.params["repos"][0]["path"])
@@ -40,6 +51,19 @@ class RuntimeTests(unittest.TestCase):
                 report = self.system.report()
                 self.assertEqual(report["verdict"], "Inconclusive")
                 self.assertEqual(report["skills"]["understanding"]["level"], 1 if status == "verified" else None)
+                if status == "verified":
+                    self.assertIn("Which function or method", self.system.suggest()["question"])
+
+    def test_spoken_identifiers_require_the_direction_of_the_change(self):
+        from src.interview.evaluation import check_edit
+
+        edit = ("return read_bytes(x)", "return loadRecord(x)")
+        for text in ("I switched to load record.", "I added loadRecord instead of read_bytes."):
+            self.assertEqual(check_edit(edit, text)[0], "verified")
+        for text in ("I switched to read bytes.", "I didn't switch to load record.",
+                     "I added load records.", "I added read_bytes instead of loadRecord.",
+                     "I used to use loadRecord.", "The code calls loadRecord."):
+            self.assertEqual(check_edit(edit, text)[0], "unclear")
 
     def test_claim_redirects_to_a_different_changed_file(self):
         self.start()

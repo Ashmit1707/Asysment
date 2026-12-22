@@ -106,28 +106,45 @@ def check_guard_trace(topic, text):
     return "verified", "The trigger and all branch predictions match the cited condition."
 
 
+def spoken_name(text):
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text).replace("_", " ").casefold()
+
+
 def edit_detail(edit, answer):
     """Check a named addition only, leaving consequences and ownership open."""
     before, after = edit
+    # In "use X instead of Y" only X describes the new code.
+    parts = re.split(r"\b(?:instead of|rather than)\b", answer, maxsplit=1, flags=re.I)
+    answer = parts[0]
+    alternative = parts[1] if len(parts) == 2 else ""
     if re.search(r"\b(?:not|never|removed?|dropped?|deleted?|without|avoid|previously|formerly|"
                  r"old|stop\w*|no|instead of|rather than|\w+n['’]t)\b", answer, re.I):
         return False
-    words = r"\b[A-Za-z_]\w*\b"
-    added = set(re.findall(words, after)) - set(re.findall(words, before))
-    removed = set(re.findall(words, before)) - set(re.findall(words, after))
+    def names(text):
+        return {spoken_name(token) for token in re.findall(r"\b[A-Za-z_]\w*\b", text)}
+
+    added = names(after) - names(before)
+    removed = names(before) - names(after)
     # Require a direction as well as an identifier unique to the replacement.
-    action = re.search(r"\b(?:add(?:ed|ing)|introduc(?:ed|ing)|pass(?:ed|ing)|"
-                       r"(?:chang|switch|mov)ed\b[^.!?]*?\bto|now uses?)\b", answer, re.I)
+    action = re.search(r"\b(?:add(?:ed|ing)|introduc(?:ed|ing)|pass(?:ed|ing)|reused|"
+                       r"(?:chang|switch|mov)ed\b[^.!?]*?\bto|now uses?|"
+                       r"(?:routed|sent)\b[^.!?]*?\bthrough)\b", answer, re.I)
     if not action:
         return False
-    target = re.match(r"\s+(?:an? |the )?([A-Za-z_]\w*)\b", answer[action.end():])
-    return bool(target and target[1] in added and not set(re.findall(words, answer[action.end():])) & removed)
+    target = answer[action.end():].strip(" \x60")
+    target = re.sub(r"^(?:an?|the) ", "", target, flags=re.I)
+    if names(target) & removed or names(alternative) & added:
+        return False
+    phrase = spoken_name(target)
+    return any(name and re.match(re.escape(name) + r"\b", phrase) for name in added)
 
 
 def check_edit(edit, answer):
     """A quoted patch supports recall of the change, never a worked example."""
     unclear = "unclear", "Clarify which expression came first and what replaced it."
-    if len(answer) > 800 or UNCERTAIN.search(answer) or re.search(r"\b(?:not|never|didn't)\b", answer, re.I):
+    if len(answer) > 800 or re.search(r"\b(?:not|never|didn't)\b", answer, re.I):
+        return unclear
+    if UNCERTAIN.search(re.sub(r"\binstead of\b", "", answer, flags=re.I)):
         return unclear
     before, after = edit
     if not any(part in answer for part in edit) and edit_detail(edit, answer):

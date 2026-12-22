@@ -147,7 +147,8 @@ class Conversation:
                 question = f"{probe.project} ({ref['path']}): line {ref['start_line']}: {task}"
                 follow = Probe(probe.project, "understanding", question,
                                "Check the operation added in the claimed revision.",
-                               tuple(r for r in refs if r["type"] in ("code", "commit")), topic, edit=edit)
+                               tuple(r for r in refs if r["type"] in ("code", "commit")),
+                               "edit replacement" if edit else topic, edit=edit, operation=topic if edit else "")
                 if not edit:
                     self.probes.append(follow)
                 self.remaining.insert(0, follow)
@@ -176,7 +177,16 @@ class Conversation:
                     seen.add(key)
                 if turn + slot < LIMIT:
                     self.remaining.insert(slot, change)
-        if not probe.retry and turn < LIMIT:
+        if probe.edit and status == "verified" and turn < LIMIT:
+            if probe.operation:
+                ref = next(r for r in refs if r["type"] == "code")
+                follow = Probe(probe.project, "understanding",
+                               f"{probe.project} ({ref['path']}): line {ref['start_line']}: {topic_prompt(probe.operation)}",
+                               "Check the behavior of the edited line independently of patch recall.",
+                               (ref,), probe.operation)
+                self.probes.append(follow)
+                self.remaining.insert(0, follow)
+        elif not probe.retry and turn < LIMIT:
             reserved = {(p.project, p.area) for p in self.remaining if not p.retry}
             # A missing artifact can use a repeat topic's slot, while preserving unseen project areas.
             unseen = reserved - {(t["probe"].project, t["probe"].area) for t in self.turns}
