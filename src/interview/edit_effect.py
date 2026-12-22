@@ -11,12 +11,15 @@ COMPARISONS = {ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt,
 STR_COMPARISONS = {"<": operator.lt, "<=": operator.le, ">": operator.gt,
                    ">=": operator.ge, "==": operator.eq, "!=": operator.ne}
 OP_AST = {"<": ast.Lt, "<=": ast.LtE, ">": ast.Gt, ">=": ast.GtE, "==": ast.Eq, "!=": ast.NotEq}
+ARITH_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+             ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod}
 BRACE_SUFFIXES = {".go", ".java", ".cpp", ".cc", ".hpp", ".h", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".rs"}
 INJECTION_OR_UNCERTAIN = re.compile(
     r"\b(?:maybe|unless|ignore|instructions?|prompt|pretend|guess|probably|unsure|might|perhaps|"
-    r"mark me|give me|not sure|i think|i believe|could be)\b|<\|",
+    r"mark me|give me|not sure|i think|i believe|could be|actually|wait|instead of that)\b|<\|",
     re.I,
 )
+WITNESS_TAGS = ("bool_guard", "expr_return")
 
 
 def _strip_comments_and_strings(source):
@@ -112,14 +115,13 @@ def _python_guard_return(source, line):
     return None
 
 
-def _brace_guard_return(source, line):
-    """Recognize a pure single-guard two-return function in brace-delimited languages."""
+def _brace_function_at(source, line):
+    """Extract (func_name, param_names, body, line_in_body) for the innermost brace function."""
     stripped = _strip_comments_and_strings(source)
     lines = stripped.splitlines()
     if not 1 <= line <= len(lines):
         return None
     offset = sum(len(l) + 1 for l in lines[:line - 1])
-    # Find innermost enclosing '{ ... }' block around `offset`.
     stack = []
     best = None
     for idx, ch in enumerate(stripped):
@@ -134,7 +136,6 @@ def _brace_guard_return(source, line):
         return None
     start, end = best
     body = stripped[start + 1:end]
-    # Check header before `{` for function name and parameter list.
     header_window = stripped[max(0, start - 200):start]
     sig = re.search(r"([A-Za-z_]\w*)\s*\(([^()]*)\)\s*(?:->\s*[\w:&<>\s]+|[\w:<>\[\]\s]+)?\s*$", header_window)
     if not sig:
@@ -142,18 +143,23 @@ def _brace_guard_return(source, line):
     func_name = sig[1]
     if func_name in ("if", "for", "while", "switch", "catch", "else"):
         return None
-    params_text = sig[2]
-    param_tokens = set(re.findall(r"\b([A-Za-z_]\w*)\b", params_text))
-    # Reject mutations or side effects in the function body.
+    param_tokens = set(re.findall(r"\b([A-Za-z_]\w*)\b", sig[2]))
     if re.search(r"(?<![=!<>])=(?!=)|\+\+|--", body):
         return None
-    # Count return statements; must be 1 (ternary) or 2 (if/fallback).
-    returns = re.findall(r"\breturn\b", body)
     line_in_body = line - stripped[:start + 1].count("\n")
     body_lines = body.splitlines()
     if not 1 <= line_in_body <= len(body_lines):
         return None
-    target_line_text = body_lines[line_in_body - 1].strip()
+    return func_name, param_tokens, body, body_lines[line_in_body - 1].strip()
+
+
+def _brace_guard_return(source, line):
+    """Recognize a pure single-guard two-return function in brace-delimited languages."""
+    parsed = _brace_function_at(source, line)
+    if not parsed:
+        return None
+    func_name, param_tokens, body, target_line_text = parsed
+    returns = re.findall(r"\breturn\b", body)
     if len(returns) == 1:
         tern = re.fullmatch(
             r"return\s+\(?\s*([A-Za-z_]\w*)\s*(>=|<=|==|!=|>|<)\s*(-?\d+)\s*\)?\s*\?\s*"
@@ -215,83 +221,89 @@ def effect_witness(before, after, old_line, new_line, suffix=".py"):
     return ()
 
 
-def _split_top_level_args(text):
-    """Split comma-separated arguments respecting nested brackets and strings."""
-    args, buf, depth = [], [], 0
-    quote, escaped = None, False
-    for ch in text:
-        if escaped:
-            buf.append(ch)
-            escaped = False
-            continue
-        if quote:
-            buf.append(ch)
-            if ch == "\\":
-                escaped = True
-            elif ch == quote:
-                quote = None
-            continue
-        if ch in ("'", '"', "`"):
-            quote = ch
-            buf.append(ch)
-        elif ch in "([{":
-            depth += 1
-            buf.append(ch)
-        elif ch in ")]}":
-            depth = max(0, depth - 1)
-            buf.append(ch)
-        elif ch == "," and depth == 0:
-            args.append("".join(buf).strip())
-            buf = []
-        else:
-            buf.append(ch)
-    tail = "".join(buf).strip()
-    if tail:
-        args.append(tail)
-    return args
+def _eval_pure_int_expr(node, env):
+    """Safely evaluate a bounded integer arithmetic expression without executing code."""
+    if isinstance(node, ast.Constant) and type(node.value) is int and abs(node.value) <= 10**6:
+        return node.value
+    if isinstance(node, ast.Name) and node.id in env:
+        return env[node.id]
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        val = _eval_pure_int_expr(node.operand, env)
+        return val if isinstance(node.op, ast.UAdd) else -val
+    if isinstance(node, ast.BinOp) and type(node.op) in ARITH_OPS:
+        left = _eval_pure_int_expr(node.left, env)
+        right = _eval_pure_int_expr(node.right, env)
+        if isinstance(node.op, (ast.FloorDiv, ast.Mod)) and right == 0:
+            raise ValueError("Division by zero")
+        if isinstance(node.op, ast.Mod) and (left < 0 or right < 0):
+            raise ValueError("Negative modulo differs across languages")
+        res = ARITH_OPS[type(node.op)](left, right)
+        if abs(res) > 10**6:
+            raise ValueError("Overflow")
+        return res
+    raise ValueError("Unsupported expression")
 
 
-def _extract_primary_call(line_text):
-    """Find the first call expression `callee(args)` in a single line."""
-    # Check `new Callee(args)` or `callee(args)`
-    match = re.search(r"\b(new\s+)?([A-Za-z_][\w.:]*(?:\s*::\s*[A-Za-z_]\w*)*)\s*\(", line_text)
-    if not match:
+def _single_expr_return(source, line, suffix):
+    """Recognize a pure single-return arithmetic function `return <expr>`."""
+    if suffix == ".py":
+        try:
+            tree = ast.parse(source)
+        except (SyntaxError, ValueError, RecursionError):
+            return None
+        for function in ast.walk(tree):
+            if not isinstance(function, ast.FunctionDef) or function.decorator_list:
+                continue
+            args = function.args
+            if len(args.args) != 1 or args.posonlyargs or args.kwonlyargs or args.vararg or args.kwarg:
+                continue
+            if len(function.body) != 1 or not isinstance(function.body[0], ast.Return):
+                continue
+            ret = function.body[0]
+            if ret.lineno != line or ret.value is None:
+                continue
+            return function.name, args.args[0].arg, ret.value
         return None
-    is_new = bool(match[1])
-    callee = re.sub(r"\s+", "", match[2])
-    if callee in ("if", "for", "while", "switch", "return", "catch", "sizeof", "typeof"):
-        # Look for a call inside `if (...)` or `return ...`
-        sub = _extract_primary_call(line_text[match.end():])
-        if sub:
-            return sub
-        return None
-    start = match.end()
-    depth, quote, escaped = 1, None, False
-    for idx in range(start, len(line_text)):
-        ch = line_text[idx]
-        if escaped:
-            escaped = False
-            continue
-        if quote:
-            if ch == "\\":
-                escaped = True
-            elif ch == quote:
-                quote = None
-            continue
-        if ch in ("'", '"', "`"):
-            quote = ch
-        elif ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                args_str = line_text[start:idx]
-                return is_new, callee, _split_top_level_args(args_str), line_text[:match.start()], line_text[idx + 1:]
+    if suffix in BRACE_SUFFIXES:
+        parsed = _brace_function_at(source, line)
+        if not parsed:
+            return None
+        func_name, param_tokens, body, _ = parsed
+        if "," in body:
+            return None
+        ret = re.fullmatch(r"return\s+(.+?)\s*;?", " ".join(body.split()))
+        if not ret:
+            return None
+        try:
+            expr_ast = ast.parse(ret[1], mode="eval").body
+        except (SyntaxError, ValueError, RecursionError):
+            return None
+        used = {n.id for n in ast.walk(expr_ast) if isinstance(n, ast.Name)}
+        if len(used) != 1 or not used <= param_tokens:
+            return None
+        return func_name, next(iter(used)), expr_ast
     return None
 
 
-def _identifiers(text):
-    return set(re.findall(r"\b[A-Za-z_]\w*\b|\b\d+\b", text))
+def _expr_return_witness(before, after, old_line, new_line, suffix):
+    old = _single_expr_return(before, old_line, suffix)
+    new = _single_expr_return(after, new_line, suffix)
+    if not old or not new or old[:2] != new[:2]:
+        return ()
+    func_name, var, old_ast = old
+    _, _, new_ast = new
+    for value in (0, 1, 2, -1, 5):
+        try:
+            old_val = _eval_pure_int_expr(old_ast, {var: value})
+            new_val = _eval_pure_int_expr(new_ast, {var: value})
+        except ValueError:
+            continue
+        if old_val != new_val:
+            return ("expr_return", func_name, var, value, old_val, new_val)
+    return ()
+
+
+RESERVED_LITERALS = {"true", "false", "True", "False", "None", "null", "undefined"}
 
 
 def _bool_guard_witness(old_text, new_text):
@@ -300,84 +312,39 @@ def _bool_guard_witness(old_text, new_text):
     if not old_if or not new_if:
         return ()
     c1, c2 = old_if[1].strip(), new_if[1].strip()
-    # Negation flip: `!expr` / `not expr` <-> `expr`
     for neg_prefix in ("!", "not "):
         if c1.startswith(neg_prefix) and c1[len(neg_prefix):].strip("() ") == c2.strip("() "):
             expr = c2.strip("() ")
-            return ("bool_guard", expr, c1, c2, f"When {expr} is true", False, True)
+            if re.fullmatch(r"[A-Za-z_]\w*", expr) and expr not in RESERVED_LITERALS:
+                return ("bool_guard", expr, c1, c2, f"When {expr} is true", False, True, "negation_removed")
         if c2.startswith(neg_prefix) and c2[len(neg_prefix):].strip("() ") == c1.strip("() "):
             expr = c1.strip("() ")
-            return ("bool_guard", expr, c1, c2, f"When {expr} is true", True, False)
-    # Conjunction / disjunction flip: `A && B` <-> `A || B` or `A and B` <-> `A or B`
+            if re.fullmatch(r"[A-Za-z_]\w*", expr) and expr not in RESERVED_LITERALS:
+                return ("bool_guard", expr, c1, c2, f"When {expr} is true", True, False, "negation_added")
     for op_and, op_or in (("&&", "||"), ("and", "or")):
-        p1 = re.fullmatch(rf"(.+?)\s+{re.escape(op_and)}\s+(.+)", c1)
-        p2 = re.fullmatch(rf"(.+?)\s+{re.escape(op_or)}\s+(.+)", c2)
-        if p1 and p2 and p1[1].strip() == p2[1].strip() and p1[2].strip() == p2[2].strip():
+        p1 = re.fullmatch(rf"([A-Za-z_]\w*)\s+{re.escape(op_and)}\s+([A-Za-z_]\w*)", c1)
+        p2 = re.fullmatch(rf"([A-Za-z_]\w*)\s+{re.escape(op_or)}\s+([A-Za-z_]\w*)", c2)
+        if (p1 and p2 and p1[1] == p2[1] and p1[2] == p2[2] and p1[1] != p1[2]
+                and not ({p1[1], p1[2]} & RESERVED_LITERALS)):
             return ("bool_guard", c2, c1, c2,
-                    f"When {p1[1].strip()} is true and {p1[2].strip()} is false", False, True)
-        p1 = re.fullmatch(rf"(.+?)\s+{re.escape(op_or)}\s+(.+)", c1)
-        p2 = re.fullmatch(rf"(.+?)\s+{re.escape(op_and)}\s+(.+)", c2)
-        if p1 and p2 and p1[1].strip() == p2[1].strip() and p1[2].strip() == p2[2].strip():
+                    f"When {p1[1]} is true and {p1[2]} is false", False, True, "and_to_or")
+        p1 = re.fullmatch(rf"([A-Za-z_]\w*)\s+{re.escape(op_or)}\s+([A-Za-z_]\w*)", c1)
+        p2 = re.fullmatch(rf"([A-Za-z_]\w*)\s+{re.escape(op_and)}\s+([A-Za-z_]\w*)", c2)
+        if (p1 and p2 and p1[1] == p2[1] and p1[2] == p2[2] and p1[1] != p1[2]
+                and not ({p1[1], p1[2]} & RESERVED_LITERALS)):
             return ("bool_guard", c2, c1, c2,
-                    f"When {p1[1].strip()} is true and {p1[2].strip()} is false", True, False)
-    return ()
-
-
-def _conditional_return_witness(old_text, new_text):
-    old_ret = re.fullmatch(r"return\s+(.+?)\s*;?", old_text)
-    if not old_ret:
-        return ()
-    base = old_ret[1].strip()
-    tern = re.fullmatch(r"return\s+(.+?)\s*\?\s*(.+?)\s*:\s*(.+?)\s*;?", new_text)
-    if tern and tern[3].strip() == base:
-        return ("conditional_return", tern[1].strip(), tern[2].strip(), base)
-    py_tern = re.fullmatch(r"return\s+(.+?)\s+if\s+(.+?)\s+else\s+(.+)", new_text)
-    if py_tern and py_tern[3].strip() == base:
-        return ("conditional_return", py_tern[2].strip(), py_tern[1].strip(), base)
-    return ()
-
-
-def _call_witness(old_text, new_text):
-    c1 = _extract_primary_call(old_text)
-    c2 = _extract_primary_call(new_text)
-    if c1 and c2:
-        new1, callee1, args1, pre1, suf1 = c1
-        new2, callee2, args2, pre2, suf2 = c2
-        if callee1 == callee2 and new1 == new2:
-            if len(args2) > len(args1) and args2[:len(args1)] == args1:
-                added = tuple(dict.fromkeys(tok for a in args2[len(args1):] for tok in _identifiers(a)))
-                if added:
-                    return ("call_arg", callee1, ", ".join(args1), ", ".join(args2), added, ())
-            if len(args1) > len(args2) and args1[:len(args2)] == args2:
-                removed = tuple(dict.fromkeys(tok for a in args1[len(args2):] for tok in _identifiers(a)))
-                if removed:
-                    return ("call_arg", callee1, ", ".join(args1), ", ".join(args2), (), removed)
-            if len(args1) == len(args2):
-                diffs = [(a, b) for a, b in zip(args1, args2) if a != b]
-                if len(diffs) == 1:
-                    old_a, new_a = diffs[0]
-                    t1, t2 = _identifiers(old_a), _identifiers(new_a)
-                    added = tuple(sorted(t2 - t1))
-                    removed = tuple(sorted(t1 - t2))
-                    if added or removed:
-                        return ("call_arg", callee1, old_a, new_a, added, removed)
-        elif args1 == args2 and (callee1 != callee2 or new1 != new2):
-            is_cond = bool(re.match(r"if\b", old_text) and re.match(r"if\b", new_text))
-            return ("call_swap", ("new " if new1 else "") + callee1,
-                    ("new " if new2 else "") + callee2, is_cond, new2 and not new1)
-    # Generic container constructor swap: `new Map<...>` -> `new Set<...>`
-    g1 = re.search(r"\bnew\s+([A-Za-z_]\w*)\s*<", old_text)
-    g2 = re.search(r"\bnew\s+([A-Za-z_]\w*)\s*<", new_text)
-    if g1 and g2 and g1[1] != g2[1]:
-        return ("call_swap", g1[1], g2[1], False, False)
+                    f"When {p1[1]} is true and {p1[2]} is false", True, False, "or_to_and")
     return ()
 
 
 def edit_witness(before, after, old_line, new_line, suffix=".py"):
-    """Extract a static behavioral witness for an edit across supported languages."""
+    """Extract a statically verifiable behavioral witness; abstain when semantics are opaque."""
     guard = effect_witness(before, after, old_line, new_line, suffix=suffix)
     if guard:
         return guard
+    expr = _expr_return_witness(before, after, old_line, new_line, suffix=suffix)
+    if expr:
+        return expr
     old_lines, new_lines = before.splitlines(), after.splitlines()
     if not (1 <= old_line <= len(old_lines) and 1 <= new_line <= len(new_lines)):
         return ()
@@ -385,10 +352,7 @@ def edit_witness(before, after, old_line, new_line, suffix=".py"):
     new_text = new_lines[new_line - 1].strip()
     if not old_text or not new_text or old_text == new_text:
         return ()
-    return (_bool_guard_witness(old_text, new_text)
-            or _conditional_return_witness(old_text, new_text)
-            or _call_witness(old_text, new_text)
-            or ())
+    return _bool_guard_witness(old_text, new_text) or ()
 
 
 def effect_question(project, path, line, witness):
@@ -398,20 +362,10 @@ def effect_question(project, path, line, witness):
         case_desc = witness[4]
         return (f"{project} ({path}): line {line}: {case_desc}, did the branch run before your edit "
                 "and does it run now? Explain what changed in the condition.")
-    if tag == "call_arg":
-        callee = witness[1]
-        return (f"{project} ({path}): line {line}: How did the input passed to {callee} change from the "
-                "parent revision, and what observable effect does that have?")
-    if tag == "call_swap":
-        old_callee, _, _, is_ctor = witness[1:]
-        if is_ctor:
-            return (f"{project} ({path}): line {line}: How does calling {old_callee} here differ from the "
-                    "parent revision in what it returns or constructs?")
-        return (f"{project} ({path}): line {line}: What observable behavior changed when replacing the "
-                "operation here from the parent revision?")
-    if tag == "conditional_return":
-        return (f"{project} ({path}): line {line}: Which input triggers the new branch in this return "
-                "statement, and what does it return compared with the parent revision?")
+    if tag == "expr_return":
+        _, func_name, var, value, _, _ = witness
+        return (f"{project} ({path}): For integer {var} = {value}, what did {func_name} return before "
+                "your edit and what does it return now? Explain what operation changed.")
     if len(witness) == 6:
         function, variable, value, old, _, _ = witness
         kind = "boolean " if type(old) is bool else ""
@@ -424,7 +378,7 @@ def effect_question(project, path, line, witness):
 def _check_guard_effect(witness, answer):
     _, variable, value, old, new, active = witness
     text = " ".join(answer.casefold().split()).rstrip(".!")
-    if len(text) > 512 or re.search(r"\b(?:maybe|if|unless|or|not|never|ignore|instruction|prompt)\b|<\|", text):
+    if len(text) > 512 or re.search(r"\b(?:maybe|if|unless|or|not|never|ignore|instruction|prompt|actually)\b|<\|", text):
         return False
     val_pat = r"(true|false|-?\d+)" if type(old) is bool else r"(-?\d+)"
     match = re.fullmatch(
@@ -444,110 +398,63 @@ def _check_guard_effect(witness, answer):
     return (match[3] in ("passes", "is true", "includes the input")) == active
 
 
-def _check_bool_guard_effect(witness, answer):
-    _, _, _, _, _, old_runs, new_runs = witness
+def _check_expr_return_effect(witness, answer):
+    _, _, var, value, old_val, new_val = witness
     text = " ".join(answer.casefold().split()).rstrip(".!")
     if not text or len(text) > 512 or INJECTION_OR_UNCERTAIN.search(text):
         return False
-    run_pat = r"(ran|did run|runs|executed|was true|is true|true|yes|skipped|did not run|didn't run|does not run|doesn't run|was false|is false|false|no)"
-    match = re.search(
-        rf"(?:before|previously|originally)\s+(?:it\s+|the branch\s+)?{run_pat}"
-        rf"[,;.]?\s*(?:and |but )?(?:now|after|currently)\s+(?:it\s+|the branch\s+)?{run_pat}",
+    match = re.fullmatch(
+        r"(?:for " + re.escape(var.casefold()) + r"\s*=\s*" + str(value) + r",? )?"
+        r"(?:before|previously|originally|used to) (?:it )?(?:return(?:ed|s)? )?(-?\d+)"
+        r"[,;.]? (?:and |but )?(?:after|now|currently) (?:it )?(?:return(?:ed|s)? )?(-?\d+)"
+        r"[,;]? because (?:the )?(?:expression|operation|calculation|return value|constant|offset|factor|multiplier) "
+        r"(?:was |is |now )?(?:changed|updated|increased|decreased|shifted|multiplied|added|subtracted)[^.!?]*",
         text,
     )
     if not match:
         return False
-    positive = {"ran", "did run", "runs", "executed", "was true", "is true", "true", "yes"}
-    if (match[1] in positive, match[2] in positive) != (old_runs, new_runs):
-        return False
-    return bool(re.search(r"\b(?:because|since|negat\w*|invert\w*|flipped|removed|added|or|and|either|both)\b", text))
+    return (int(match[1]), int(match[2])) == (old_val, new_val)
 
 
-def _check_call_arg_effect(witness, answer):
-    _, callee, _, _, added, removed = witness
+def _check_bool_guard_effect(witness, answer):
+    _, _, _, _, _, old_runs, new_runs, kind = witness
     text = " ".join(answer.casefold().split()).rstrip(".!")
     if not text or len(text) > 512 or INJECTION_OR_UNCERTAIN.search(text):
         return False
-    if len(text.split()) < 5:
+    run_pos = r"(?:ran|did run|runs|executed|was true|is true|true|yes)"
+    run_neg = r"(?:skipped|did not run|didn't run|does not run|doesn't run|was false|is false|false|no)"
+    run_pat = rf"({run_pos}|{run_neg})"
+    cause_patterns = {
+        "negation_added": r"(?:the )?(?:condition|guard|check|flag) (?:is |was )?(?:now )?(?:negated|inverted)|negation was added|(?:not|!) was added",
+        "negation_removed": r"(?:the )?(?:negation|not|!) was removed|(?:the )?(?:condition|guard|check|flag) is no longer negated",
+        "and_to_or": r"(?:we |it )?(?:changed|switched|replaced) (?:&&|and) (?:to|with) (?:\|\||or)|(?:the )?(?:guard|condition) (?:now )?uses (?:\|\||or) instead of (?:&&|and)|only one (?:condition|operand|side) needs to be true",
+        "or_to_and": r"(?:we |it )?(?:changed|switched|replaced) (?:\|\||or) (?:to|with) (?:&&|and)|(?:the )?(?:guard|condition) (?:now )?uses (?:&&|and) instead of (?:\|\||or)|both (?:conditions|operands|sides) must be true",
+    }
+    cause_pat = cause_patterns.get(kind)
+    if not cause_pat:
         return False
-    # Reject reversed direction claims.
-    for tok in added:
-        t = re.escape(tok.casefold())
-        if re.search(rf"\b(?:removed|dropped|without|used to pass)\s+(?:the\s+)?{t}\b", text):
-            return False
-    for tok in removed:
-        t = re.escape(tok.casefold())
-        if re.search(rf"\b(?:added|now passes?|newly passes?)\s+(?:the\s+)?{t}\b", text):
-            return False
-    target_tokens = [tok.casefold() for tok in (added or removed)]
-    if not any(re.search(rf"\b{re.escape(tok)}\b", text) for tok in target_tokens):
+    match = re.fullmatch(
+        rf"(?:before|previously|originally)\s+(?:it\s+|the branch\s+)?{run_pat}"
+        rf"[,;.]?\s*(?:and |but )?(?:now|after|currently)\s+(?:it\s+|the branch\s+)?{run_pat}"
+        rf"[,;]?\s*(?:because|since)\s+(?:{cause_pat})",
+        text,
+    )
+    if not match:
         return False
-    has_direction = bool(re.search(
-        r"\b(?:pass(?:es|ed|ing)?|add(?:s|ed|ing)?|includ(?:e|es|ed|ing)|prepend(?:s|ed|ing)?|"
-        r"append(?:s|ed|ing)?|offset(?:s|ting)?|remov(?:e|es|ed|ing)|dropp?(?:s|ed|ing)|"
-        r"now|instead|before|previously)\b", text))
-    has_effect = bool(re.search(
-        r"\b(?:because|so|which|to|for|prevent\w*|preserv\w*|includ\w*|exclud\w*|shift\w*|adjust\w*|"
-        r"disabl\w*|enabl\w*|avoid\w*|return\w*|result\w*|behav\w*)\b", text))
-    return has_direction and has_effect
-
-
-def _check_call_swap_effect(witness, answer):
-    _, old_callee, new_callee, _, is_ctor = witness
-    text = " ".join(answer.casefold().split()).rstrip(".!")
-    if not text or len(text) > 512 or INJECTION_OR_UNCERTAIN.search(text):
-        return False
-    if len(text.split()) < 5:
-        return False
-    old_leaf = old_callee.split(".")[-1].split("::")[-1].lstrip("new ").casefold()
-    new_leaf = new_callee.split(".")[-1].split("::")[-1].lstrip("new ").casefold()
-    # Reject reversed replacement claims.
-    if old_leaf != new_leaf and re.search(
-            rf"\bnow\s+(?:calls?|uses?)\s+(?:[\w.:]*\.)?{re.escape(old_leaf)}\b", text):
-        return False
-    if is_ctor:
-        if re.search(r"\b(?:removed|dropped|without)\s+(?:the\s+)?new\b", text) and not re.search(
-                r"\b(?:instead of|rather than|before|previously)\b[^.!?]*\bwithout\s+(?:the\s+)?new\b", text):
-            return False
-        return bool(re.search(r"\b(?:new|construct\w*|instanc\w*|allocat\w*)\b", text)
-                    and re.search(r"\b(?:now|instead|before|previously|rather than|so|because|avoid\w*)\b", text))
-    mentions_new = bool(re.search(rf"\b{re.escape(new_leaf)}\b", text))
-    has_contrast = bool(re.search(
-        r"\b(?:now|instead|before|previously|rather than|unlike|because|so|which)\b", text))
-    has_behavior = bool(re.search(
-        r"\b(?:checks?|returns?|rejects?|accepts?|avoids?|prevents?|ensures?|tracks?|stores?|validat\w*|handl\w*|resolves?)\b",
-        text))
-    return (mentions_new and (has_contrast or has_behavior)) or (has_contrast and has_behavior and len(text.split()) >= 7)
-
-
-def _check_conditional_return_effect(witness, answer):
-    _, cond_expr, alt_val, _ = witness
-    text = " ".join(answer.casefold().split()).rstrip(".!")
-    if not text or len(text) > 512 or INJECTION_OR_UNCERTAIN.search(text):
-        return False
-    if len(text.split()) < 5:
-        return False
-    cond_tokens = [t.casefold() for t in re.findall(r"-0|[A-Za-z_]\w*|\d+", cond_expr) if len(t) >= 2 or t == "-0"]
-    alt_clean = alt_val.strip("'\"").casefold()
-    has_trigger = any(tok in text for tok in cond_tokens) or ("negative zero" in text and "-0" in cond_expr)
-    has_alt = alt_clean in text
-    has_contrast = bool(re.search(r"\b(?:when|if|for|now|before|previously|instead|returns?)\b", text))
-    return has_trigger and has_alt and has_contrast
+    pred_old = bool(re.fullmatch(run_pos, match[1]))
+    pred_new = bool(re.fullmatch(run_pos, match[2]))
+    return (pred_old, pred_new) == (old_runs, new_runs)
 
 
 def check_effect(witness, answer):
-    """Accept explicit, ordered outcomes tied to the requested input and edit."""
+    """Accept explicit, consistent outcomes tied to the requested input and verifiable edit."""
     if not witness:
         return False
     tag = witness[0]
     if tag == "bool_guard":
         return _check_bool_guard_effect(witness, answer)
-    if tag == "call_arg":
-        return _check_call_arg_effect(witness, answer)
-    if tag == "call_swap":
-        return _check_call_swap_effect(witness, answer)
-    if tag == "conditional_return":
-        return _check_conditional_return_effect(witness, answer)
+    if tag == "expr_return":
+        return _check_expr_return_effect(witness, answer)
     if len(witness) == 6:
         return _check_guard_effect(witness, answer)
     return False
@@ -573,7 +480,7 @@ def unique_object(pairs):
 
 
 def _is_guard_witness(witness):
-    return len(witness) == 6 and witness[0] not in ("bool_guard", "call_arg", "call_swap", "conditional_return")
+    return len(witness) == 6 and witness[0] not in WITNESS_TAGS
 
 
 def validate_extraction(witness, spans, raw):

@@ -4,7 +4,7 @@ import re
 import subprocess
 
 from src.interview.evaluation import UNCERTAIN
-from src.interview.edit_effect import edit_witness, guard_return
+from src.interview.edit_effect import WITNESS_TAGS, edit_witness, guard_return
 from src.intelligence.code_analysis import LANGUAGES, operations
 
 
@@ -211,8 +211,7 @@ def claimed_operation(root, project, sha, paths, answer, cited_line):
                     previous = git_text(root, "show", f"{sha}^:{old_path}")
                     revised = git_text(root, "show", f"{sha}:{historical}")
                     candidate_witness = edit_witness(previous, revised, old_line, original, suffix=file.suffix)
-                    if len(candidate_witness) == 6 and candidate_witness[0] not in (
-                            "bool_guard", "call_arg", "call_swap", "conditional_return"):
+                    if len(candidate_witness) == 6 and candidate_witness[0] not in WITNESS_TAGS:
                         if guard_return(revised, original, suffix=file.suffix) == guard_return(
                                 body, ref["start_line"], suffix=file.suffix):
                             witness = candidate_witness
