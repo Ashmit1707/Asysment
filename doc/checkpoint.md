@@ -1,8 +1,27 @@
 # Asysment development checkpoint
 
-The latest verified remote revision is `2730391` on `optimizations`. Kaggle
-version 6 validated this revision. The working tree also contains a subsequent
-experimental test-assertion verifier, which has not passed review.
+The latest Kaggle-verified revision is `2730391` on `optimizations` (version 6).
+The later test-assertion experiment failed review and is no longer in the tree.
+
+## Latest (22 December 2026)
+`optimizations` is pushed at `19036aa`. All 113 tests pass on Linux/WSL. On Windows, `tests.test_semantic` cannot import (Unix-only `resource`).
+
+Added a claim check (`src/intelligence/absence.py`, `tests/test_claim_absence.py`). A resume term is marked contradicted only if it is absent from every non-doc file and commit, listed as unchecked in a README, and mentioned nowhere else in the README. The interviewer then asks where it is implemented.
+
+Limits:
+- On the six samples only candidate_04 is flagged (Kubernetes, JWT, Redis), and it prompted the idea. Recall is largely untested.
+- Absence-only questions were removed after all three on other samples were wrong. Those samples are therefore no longer unseen.
+- An implementation that never uses the name, plus a stale to-do, would be flagged.
+- The T4 benchmarks predate this change.
+
+Next:
+1. Replace trivia questions (call lookup, integer threshold, "input grew tenfold") with questions from commit history. Write synthetic tests first and freeze before running the samples.
+2. Test answer scoring with strong, brief, reader-only and injection answers. Check design_reasoning coverage.
+3. Compare a local model with rules mode for judging answers.
+
+Guard against overfitting throughout. `RESEARCH.md` and `SOLUTION.md` are written by the participant only.
+
+The sections below are older.
 
 ## Evidence
 
