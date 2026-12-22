@@ -28,6 +28,10 @@ class Rework(unittest.TestCase):
                                ("README.md", "one\n", "two\n")):
             self.assertIsNone(latest_rework(repo({name: old}, {name: new})), name)
 
+    def test_ignores_replaced_constants_and_labels(self):
+        for old, new in (('VERSION = "1"\n', 'VERSION = "2"\n'), ("size = 3\n", "size = 4\n")):
+            self.assertIsNone(latest_rework(repo({"a.py": old}, {"a.py": new})), new)
+
     def test_ignores_work_later_removed(self):
         self.assertIsNone(latest_rework(repo({"a.py": BASE}, {"a.py": FIXED}, {"a.py": None})))
 

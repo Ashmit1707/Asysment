@@ -11,7 +11,8 @@ from src.intelligence.code_analysis import LANGUAGES
 
 TEST_PATH = re.compile(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_|[._-](test|spec)\.|Tests?\.\w+$")
 TRIVIAL = re.compile(r"^\s*($|#|//|/\*|\*|import\b|from\b|using\b|package\b)")
-HUNK = re.compile(r"^@@ -\S+ \+(\d+)")
+# A branch, comparison, result or error path: something with a reason behind it.
+LOGIC = re.compile(r"\b(if|elif|while|for|switch|case|return|throw|raise|catch|except)\b|%|[<>=!]=|&&|\|\|")
 
 
 def latest_rework(root, limit=100):
@@ -42,6 +43,6 @@ def latest_rework(root, limit=100):
                 for owner, number in re.findall(r"^([0-9a-f]{40}) \d+ (\d+)(?: \d+)?\n(?:(?!\t).*\n)*", blame, re.M):
                     if owner == sha:
                         row = git("show", f"HEAD:{path}").split("\n")[int(number) - 1]
-                        if row in new and row.strip(" \t{}();"):
+                        if row in new and LOGIC.search(row) and row.strip(" \t{}();"):
                             return {"sha": sha[:8], "path": path, "line": int(number)}
     return None
