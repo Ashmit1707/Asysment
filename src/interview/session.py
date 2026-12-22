@@ -11,7 +11,7 @@ from src.interview.evaluation import evaluate, disclaims_project, prediction
 from src.interview.semantic import interpret
 from src.interview.context import getter_definition, measurement_plan, missing_delimiter, review_answer, source_window
 from src.interview.ownership import check_change, missing_artifacts
-from src.interview.edit_effect import assisted_effect
+from src.interview.edit_effect import assisted_effect, effect_question
 from src.inference.local import configured
 
 LIMIT = 10
@@ -211,15 +211,13 @@ class Conversation:
             unseen = {(p.project, p.area) for p in self.remaining} - {
                 (t["probe"].project, t["probe"].area) for t in self.turns}
             if probe.effect and LIMIT - turn > len(unseen):
-                function, variable, value, *_ = probe.effect
                 ref = next(r for r in refs if r["type"] == "code")
-                follow = Probe(probe.project, "understanding",
-                               f"{probe.project} ({ref['path']}): For integer {variable} = {value}, "
-                               f"what did {function} return before your edit and what does it return now? "
-                               "Explain whether the guard now passes or fails.",
-                               "Check the observable effect of the claimed edit.",
-                               tuple(refs), "revision effect", retry=True, effect=probe.effect)
-                self.remaining.insert(0, follow)
+                question = effect_question(probe.project, ref["path"], ref["start_line"], probe.effect)
+                if question:
+                    follow = Probe(probe.project, "understanding", question,
+                                   "Check the observable effect of the claimed edit.",
+                                   tuple(refs), "revision effect", retry=True, effect=probe.effect)
+                    self.remaining.insert(0, follow)
             elif probe.operation:
                 ref = next(r for r in refs if r["type"] == "code")
                 follow = Probe(probe.project, "understanding",
