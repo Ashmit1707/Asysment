@@ -74,15 +74,14 @@ def prepare_project(repo, build, bullets, needs):
         unresolved = {"claim": bullet, "status": "unverifiable", "evidence": [quote, *refs]}
         claims.append(unresolved)
         for found in check_absence(Path(repo["path"]), bullet):
-            term, refs = found["term"], [quote]
-            if found["contradicted"]:
-                path, line = found["line"]
-                refs.append(dict(type="code", repo=name, path=path, start_line=line, end_line=line))
-                claims.append({"claim": f"{term}: none in code or history; the README lists it as unfinished.",
-                               "status": "contradicted", "evidence": refs})
-            statement = {"text": f"Not found in code or history: {term}", "evidence": refs}
-            # Contradictions go first so they are asked about first.
-            statements.insert(0, statement) if found["contradicted"] else statements.append(statement)
+            # Absence alone misreads renamed formats and negations, so it is never asked.
+            if not found["contradicted"]:
+                continue
+            path, line = found["line"]
+            refs = [quote, dict(type="code", repo=name, path=path, start_line=line, end_line=line)]
+            claims.append({"claim": f"{found['term']}: none in code or history; the README lists it as unfinished.",
+                           "status": "contradicted", "evidence": refs})
+            statements.insert(0, {"text": f"Not found in code or history: {found['term']}", "evidence": refs})
         for check in test_count_checks([quote], signals):
             if check["matches"] is not None:
                 status = "verified" if check["matches"] else "contradicted"
