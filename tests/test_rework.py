@@ -4,8 +4,8 @@ import unittest
 from src.intelligence.rework import latest_rework
 from tests.test_claim_absence import repo
 
-BASE = "def total(items):\n    out = 0\n    for i in items:\n        out += i\n    return out\n"
-FIXED = BASE.replace("out += i", "out += i or 0")
+BASE = "def total(items):\n    out = 0\n    for i in items:\n        if i is not None:\n            out += i\n    return out\n"
+FIXED = BASE.replace("if i is not None:", "if isinstance(i, int):")
 
 
 class Rework(unittest.TestCase):
