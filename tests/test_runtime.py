@@ -65,6 +65,13 @@ class RuntimeTests(unittest.TestCase):
                      "I used to use loadRecord.", "The code calls loadRecord."):
             self.assertEqual(check_edit(edit, text)[0], "unclear")
 
+    def test_overlapping_expressions_need_an_exact_ordered_pair(self):
+        from src.interview.evaluation import check_edit
+        old, new = "return n", "return n + 1"
+        for answer, status in ((old + " -> " + new, "verified"), (new + " → " + old, "contradicted"),
+                               (new, "unclear"), (old + " -> " + new + " or 2", "unclear")):
+            self.assertEqual(check_edit((old, new), answer)[0], status)
+
     def test_claim_redirects_to_a_different_changed_file(self):
         self.start()
         repo = Path(self.params["repos"][0]["path"])

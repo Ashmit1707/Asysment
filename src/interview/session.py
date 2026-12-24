@@ -290,7 +290,15 @@ class Conversation:
                     seen.add(key)
                 if turn + slot < LIMIT:
                     self.remaining.insert(slot, change)
-        if probe.edit and status == "verified" and turn < LIMIT:
+        if (probe.edit and probe.effect and status == "unclear" and not probe.retry and turn < LIMIT
+                and "independent technical" not in assessment):
+            unseen = {(p.project, p.area) for p in self.remaining} - {
+                (t["probe"].project, t["probe"].area) for t in self.turns}
+            if LIMIT - turn > len(unseen) + 1:
+                self.remaining.insert(0, replace(probe, retry=True, evidence=tuple(refs),
+                    question=f"{probe.project}: Which exact expression changed? Give the old line -> new line.",
+                    reason="Confirm the direction of the replacement before checking its effect."))
+        elif probe.edit and status == "verified" and turn < LIMIT:
             for i, planned in enumerate(self.remaining):
                 if (planned.project == probe.project and planned.area == "design_reasoning"
                         and not planned.rework and not planned.retry):

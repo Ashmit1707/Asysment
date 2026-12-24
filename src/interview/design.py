@@ -109,12 +109,14 @@ def edit_measurement_plan(text):
         return False
     if not re.search(r"\b(?:measure|benchmark|profile|time)\b", text):
         return False
-    metric = re.search(r"\b(?:latency|throughput|peak memory|allocations|bytes|milliseconds|"
+    metric = re.search(r"\b(?:latency|throughput|peak memory|allocations|bytes|"
+                       r"(?:nano|micro|milli)?seconds?|ns|us|μs|ms|"
                        r"(?:median|mean|average|elapsed|total|wall clock|cpu) (?:\w+ ){0,2}time|"
                        r"time per \w+)\b", text)
     workload = re.search(r"\b(?:short and long|small and large|low and high|"
                          r"(?:double|halve|vary|increase) (?:the )?(?:length|size|number|count)|"
                          r"\d+\s*(?:to|vs\.?|versus|and)\s*\d+\s+\w+|"
+                         r"(?:\d+|one|two|ten)[ -](\w+)\s+(?:and|vs\.?|versus)\s+\d+[ -]\1|"
                          r"(?:one|two|three|ten|a hundred|a thousand)(?:, | and )"
                          r"(?:one|two|three|ten|a hundred|a thousand)\s+\w+)\b", text)
     return bool(metric and workload)

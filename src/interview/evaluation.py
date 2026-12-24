@@ -147,9 +147,17 @@ def check_edit(edit, answer):
     if UNCERTAIN.search(re.sub(r"\binstead of\b", "", answer, flags=re.I)):
         return unclear
     before, after = edit
+    # A full old -> new pair is unambiguous even when one line contains the other.
+    if before in after or after in before:
+        pair = re.split(r"\s*(?:->|→)\s*", answer.strip())
+        if pair == [before, after]:
+            return "verified", "The old and new expressions agree with the parent diff."
+        if pair == [after, before]:
+            return "contradicted", "The order of the two expressions is reversed relative to the parent diff."
+        return unclear
     if not any(part in answer for part in edit) and edit_detail(edit, answer):
         return "verified", "The answer identifies an addition in the parent diff. Its effect is unverified."
-    if any(answer.count(part) != 1 for part in edit) or before in after or after in before:
+    if any(answer.count(part) != 1 for part in edit):
         return unclear
     first, second = sorted(edit, key=answer.index)
     prefix, _, rest = answer.partition(first)

@@ -1,5 +1,6 @@
 """Check statically decidable classes of changed functions and edits across languages."""
 import ast
+from itertools import permutations
 import json
 import operator
 import re
@@ -447,7 +448,10 @@ def _check_guard_effect(witness, answer):
         r"[,;]? because (?:the )?(?:guard|condition|comparison) (?:now )?"
         r"(passes|fails|is true|is false|includes the input|excludes the input)", text)
     if not match:
-        return False
+        # For three clauses, all six role assignments can be checked locally.
+        spans = effect_spans(answer)
+        return bool(spans and any(_matches_effect_roles(witness, spans, order)
+                                  for order in permutations(range(3))))
     def parse_out(s):
         if s in ("true", "false"):
             return s == "true"
@@ -559,9 +563,12 @@ def validate_extraction(witness, spans, raw):
         return False
     if len(set(selected.values())) != 3:
         return False
+    return _matches_effect_roles(witness, spans, (selected["before"], selected["after"], selected["cause"]))
+
+
+def _matches_effect_roles(witness, spans, order):
     _, variable, value, old, new, active = witness
-    before, after, cause = (" ".join(spans[selected[role]].casefold().split()).rstrip(".!")
-                            for role in ("before", "after", "cause"))
+    before, after, cause = (" ".join(spans[i].casefold().split()).rstrip(".!") for i in order)
     input_prefix = rf"(?:for {re.escape(variable.casefold())}\s*=\s*{value},? )?"
     returned = r"(?:it |the function )?(?:returned|returns|return|gave|gives|produced|produces) "
     for text, number, temporal, adjective in (
