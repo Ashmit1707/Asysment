@@ -1,4 +1,4 @@
-"""Run frozen history answers through the interview and final report."""
+"""Replay the original v12 history rubric against frozen answer controls."""
 import csv
 from contextlib import contextmanager
 from copy import deepcopy
@@ -7,14 +7,16 @@ import shutil
 import sys
 from tempfile import TemporaryDirectory
 from time import monotonic
+from unittest.mock import patch
 
 from main import Interviewer
+from src.intelligence.rework import latest_rework
 from tests.design_cases import CASES
 from tests.test_claim_absence import repo
 
 
 @contextmanager
-def prepare(case):
+def prepare(case, *, legacy=True, expect_rework=True):
     path = case["path"]
     root = repo({path: case["before"]}, {path: case["after"]})
     try:
@@ -24,13 +26,22 @@ def prepare(case):
             job = Path(folder) / "job.md"
             job.write_text("Required\n- Design reasoning\n")
             system = Interviewer()
-            system.start(resume=dict(text_path=str(resume)), job_description=dict(path=str(job)),
-                         repos=[dict(name="Example", path=str(root), url="https://example.org/example")],
-                         build_results=[dict(repo="Example", status="unknown")], mode="ai_only")
+            start_params = dict(resume=dict(text_path=str(resume)), job_description=dict(path=str(job)),
+                                repos=[dict(name="Example", path=str(root), url="https://example.org/example")],
+                                build_results=[dict(repo="Example", status="unknown")], mode="ai_only")
+            if legacy:
+                # The original controls exercise the v12 free-form grader for opaque edits.
+                with patch("src.intelligence.claim_verification.latest_rework",
+                           side_effect=lambda root, **_: latest_rework(root)):
+                    system.start(**start_params)
+            else:
+                system.start(**start_params)
             # Isolate the generated history question from earlier technical or ownership credit.
-            system.remaining = [p for p in system.probes if p.rework]
+            system.remaining = [p for p in system.probes if p.area == "design_reasoning"]
             probe, = system.remaining
-            assert probe.evidence[0]["start_line"] == case["line"]
+            assert bool(probe.rework) == expect_rework
+            if expect_rework:
+                assert probe.evidence[0]["start_line"] == case["line"]
             yield system
     finally:
         shutil.rmtree(root)

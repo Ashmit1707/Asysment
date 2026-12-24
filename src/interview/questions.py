@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 
 from src.intelligence.code_analysis import TOPIC_PREFIXES
+from src.interview.edit_effect import effect_question
 
 INTEGER_GUARD = re.compile(r"branch (\w+)\s*(>=|<=|==|!=|<|>)\s*(\d+)")
 FLAG_GUARD = re.compile(r"flag (not )?(\w+)(?: -> \w+)?")
@@ -26,6 +27,7 @@ class Probe:
     operation: str = ""
     effect: tuple = ()
     rework: dict | None = None
+    design_subject: str = ""
 
     def public(self):
         return dict(project=self.project, area=self.area, question=self.question,
@@ -164,10 +166,25 @@ def make_probes(projects):
         rework = next((s for s in statements if s["text"].endswith("replaced earlier code.")), None)
         if rework:
             ref, sha = rework["evidence"][0], rework["text"].split()[1]
+            change = project.get("rework") or {}
+            witness = change.get("witness", ())
+            history_question = (effect_question(name, ref["path"], ref["start_line"], witness, personal=False)
+                                if witness else
+                                f"In {name}, commit {sha} replaced code at {' '.join(ref['path'].split())} "
+                                f"line {ref['start_line']}. What problem did the change solve, what did it cost, "
+                                "and what alternative could work?")
             design.append(Probe(name, "design_reasoning",
-                f"In {name}, commit {sha} replaced code at {' '.join(ref['path'].split())} line {ref['start_line']}. "
-                "What problem did the change solve, what did it cost, and what alternative could work?",
-                "Ask about a decision recorded in the project history.", (ref,), rework=project.get("rework")))
+                history_question, "Ask about a decision recorded in the project history.", (ref,),
+                rework=change, effect=witness))
+        elif topics:
+            subject = re.search(r"[A-Za-z_]\w*", topics[0].split(" ", 1)[1])[0]
+            if topics[0].startswith("flag not "):
+                subject = topics[0].split()[2]
+            design.append(Probe(name, "design_reasoning",
+                f"In {name}, how would you compare {subject} at {location} line {anchor['start_line']} "
+                "with a specific alternative? Name a cost to measure and how you would vary the workload.",
+                "Check a measurable design comparison tied to the current implementation.", (anchor,),
+                design_subject=subject))
         else:
             design.append(Probe(name, "design_reasoning",
                 f"In {name}, what would break first in {location} if the input grew tenfold?",

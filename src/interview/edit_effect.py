@@ -355,22 +355,23 @@ def edit_witness(before, after, old_line, new_line, suffix=".py"):
     return _bool_guard_witness(old_text, new_text) or ()
 
 
-def effect_question(project, path, line, witness):
+def effect_question(project, path, line, witness, *, personal=True):
     """Build a grounded observable-effect question without leaking expected answers."""
     tag = witness[0]
+    edit = "your edit" if personal else "the edit"
     if tag == "bool_guard":
         case_desc = witness[4]
-        return (f"{project} ({path}): line {line}: {case_desc}, did the branch run before your edit "
+        return (f"{project} ({path}): line {line}: {case_desc}, did the branch run before {edit} "
                 "and does it run now? Explain what changed in the condition.")
     if tag == "expr_return":
         _, func_name, var, value, _, _ = witness
         return (f"{project} ({path}): For integer {var} = {value}, what did {func_name} return before "
-                "your edit and what does it return now? Explain what operation changed.")
+                f"{edit} and what does it return now? Explain what operation changed.")
     if len(witness) == 6:
         function, variable, value, old, _, _ = witness
         kind = "boolean " if type(old) is bool else ""
         return (f"{project} ({path}): For integer {variable} = {value}, "
-                f"what {kind}did {function} return before your edit and what does it return now? "
+                f"what {kind}did {function} return before {edit} and what does it return now? "
                 "Explain whether the guard now passes or fails.")
     return ""
 

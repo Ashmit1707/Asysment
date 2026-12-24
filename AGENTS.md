@@ -1,6 +1,6 @@
 # Asysment
 
-Use RTK for terminal commands. Push Git over HTTPS. When the saved remote uses SSH, use its equivalent HTTPS URL for the push and preserve the saved remote.
+Use RTK for terminal commands. Push to `main` over HTTPS when the user authorizes a push, unless they name another branch. Preserve commits already on `main`. When the saved remote uses SSH, use its equivalent HTTPS URL for the push and preserve the saved remote.
 
 ## Model routing
 

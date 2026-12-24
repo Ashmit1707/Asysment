@@ -39,6 +39,8 @@ def design_level(turn, mechanisms):
     """Require an explained cost and benefit tied to the actual source location."""
     answer = clean(turn["answer"])
     plan = score(2, turn["evidence"]) if turn.get("measured") and grounded(turn["evidence"]) else None
+    if (turn["probe"].rework or {}).get("witness"):
+        return plan
     if not mechanisms or not grounded(turn["evidence"]) or "independent technical" in turn["assessment"]:
         return plan
     if not re.search(r"\b(?:memory|time|latency|runtime|storage|space|throughput|cpu|disk|"

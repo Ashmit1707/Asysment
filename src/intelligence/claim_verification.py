@@ -113,7 +113,7 @@ def prepare_project(repo, build, bullets, needs):
             statements.append({"text": f"Probe {label} using {', '.join(related)}.",
                                "evidence": [{"type": "job_description", "quote": need["quote"]},
                                             *related.values()]})
-    rework = latest_rework(Path(repo["path"]))
+    rework = latest_rework(Path(repo["path"]), require_effect=True)
     if rework:
         statements.append({"text": f"Commit {rework['sha']} replaced earlier code.",
                            "evidence": [dict(type="code", repo=name, path=rework["path"],

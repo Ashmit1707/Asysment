@@ -3,6 +3,7 @@ import json
 import re
 from time import monotonic
 
+from src.interview.context import measurement_plan
 from src.interview.edit_effect import INJECTION_OR_UNCERTAIN, unique_object
 from src.interview.semantic import SMALL
 
@@ -35,15 +36,61 @@ def grounded_change(change, explanation):
     return bool((identifiers(anchor) - identifiers(change["before"])) & words)
 
 
+def matches_rework(probe, code):
+    change = probe.rework
+    ref = probe.evidence[0]
+    return (ref.get("repo") == probe.project and ref.get("path") == change["path"]
+            and ref.get("start_line") == change["line"]
+            and f"{change['line']}: {change['anchor'].rstrip()}" in code.splitlines())
+
+
+def regression_case(witness):
+    if witness[0] == "bool_guard":
+        return witness[4], "runs" if witness[6] else "skips"
+    if witness[0] == "expr_return":
+        _, _, variable, value, _, after = witness
+    else:
+        _, variable, value, _, after, _ = witness
+    return f"For {variable} = {value}", str(after).lower()
+
+
+def regression_plan(witness, answer):
+    """Check the actual regression prediction, plus a proposed comparison."""
+    if len(answer) > 512 or INJECTION_OR_UNCERTAIN.search(answer):
+        return False
+    case, expected = regression_case(witness)
+    prediction, _, explanation = " ".join(answer.casefold().split()).partition(". ")
+    return (prediction == f"{case.lower()}, expect {expected}"
+            and measurement_plan(explanation)
+            and bool(re.search(r"\b(?:compare|versus|against)\b", explanation)))
+
+
+def current_design_plan(subject, answer, code):
+    """A proposed comparison needs a cited operation, an alternative and a measurement."""
+    if len(answer) > 512 or INJECTION_OR_UNCERTAIN.search(answer):
+        return False
+    name = rf"\b{re.escape(subject.casefold())}\b"
+    text = " ".join(answer.casefold().split())
+    if not (re.search(name, code.casefold()) and re.search(name, text) and measurement_plan(text)):
+        return False
+    alternative = (re.search(r"\b(?:compare|comparing)\b([^.!?]*?)\b(?:with|against|versus)\b\s+([^.!?]+)", text)
+                   or re.search(r"\b(?:benchmark|profile)\b([^.!?]*?)\b(?:against|versus)\b\s+([^.!?]+)", text))
+    if not alternative:
+        return False
+    base, proposal = alternative.groups()
+    proposal = re.split(r"\s+(?:and|then)\s+(?:benchmark|measure|profile)\b", proposal, maxsplit=1)[0].strip()
+    if not re.search(name, base):
+        return False
+    return (len(re.findall(r"\w+", proposal)) >= 2
+            and not re.fullmatch(rf"(?:the )?(?:same (?:implementation|design|code)|itself|{name})", proposal))
+
+
 def design_evidence(probe, answer, code, model, deadline):
     """Return only literal spans. Python owns the commit and line citations."""
     change = probe.rework
     if not change or probe.retry or not model or len(answer) > 512 or monotonic() >= deadline:
         return None
-    ref = probe.evidence[0]
-    if (ref.get("repo") != probe.project or ref.get("path") != change["path"]
-            or ref.get("start_line") != change["line"]
-            or f"{change['line']}: {change['anchor'].rstrip()}" not in code.splitlines()):
+    if not matches_rework(probe, code):
         return None
     before, after = change["before"], change["after"]
     if len(before) + len(after) > 1600 or INJECTION_OR_UNCERTAIN.search(answer):

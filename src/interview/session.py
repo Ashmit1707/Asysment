@@ -12,7 +12,7 @@ from src.interview.semantic import interpret
 from src.interview.context import getter_definition, measurement_plan, missing_delimiter, review_answer, source_window
 from src.interview.ownership import check_change, missing_artifacts
 from src.interview.edit_effect import assisted_effect, effect_question
-from src.interview.design import design_evidence
+from src.interview.design import current_design_plan, design_evidence, matches_rework, regression_case, regression_plan
 from src.inference.local import configured
 
 LIMIT = 10
@@ -105,7 +105,46 @@ class Conversation:
                         and previous_turn["probe"].area == probe.area
                         and previous_turn["probe"].topic == probe.topic
                         and any(r["type"] == "answer" and r["turn"] == turn - 1 for r in probe.evidence))
-        if probe.effect and not probe.edit:
+        design_witness = (probe.rework or {}).get("witness")
+        if design_witness:
+            window, code = source_window(self.roots, probe)
+            valid_source = bool(window and matches_rework(probe, code))
+            if probe.retry:
+                measured = bool(valid_source and continuation and previous_turn["status"] == "verified"
+                                and previous_turn["probe"].rework == probe.rework
+                                and regression_plan(design_witness, candidate_answer))
+                if measured:
+                    refs.extend(r for r in probe.evidence if r["type"] == "answer" and r["turn"] == turn - 1)
+                    assessment = "The regression prediction matches the current code, and the plan compares a measurable cost."
+                else:
+                    assessment = "Give the correct current result, a metric and workloads for comparing the designs."
+                supported = measured
+            else:
+                supported = valid_source and status == "verified"
+                if supported:
+                    refs.append(dict(type="commit", repo=probe.project, commit=probe.rework["commit"]))
+                    assessment = "The prediction matches both revisions for the specified input."
+                else:
+                    assessment = "The before-and-after behavior needs a correct prediction for this input."
+            status = "verified" if supported else "unclear"
+            review = dict(grade="correct" if supported else "insufficient",
+                          confidence="high" if supported else "low", model=None,
+                          missing=None if supported else assessment,
+                          evidence=refs + ([dict(type="answer", turn=turn, quote=candidate_answer)]
+                                           if candidate_answer.strip() else []))
+        elif probe.design_subject:
+            window, code = source_window(self.roots, probe)
+            measured = bool(window and current_design_plan(probe.design_subject, candidate_answer, code))
+            if measured:
+                status = "verified"
+                assessment = "The plan compares the cited operation with an alternative and names a measurable cost and workload."
+            else:
+                assessment = "Name the cited operation, a specific alternative, a measurable cost and varying workloads."
+            review = dict(grade="partial" if measured else "insufficient", confidence="medium" if measured else "low",
+                          model=None, missing=None if measured else assessment,
+                          evidence=refs + ([dict(type="answer", turn=turn, quote=candidate_answer)]
+                                           if candidate_answer.strip() else []))
+        elif probe.effect and not probe.edit:
             extracted = status == "unclear" and assisted_effect(
                 probe.effect, probe.question, candidate_answer, self.model, deadline)
             if extracted:
@@ -252,7 +291,15 @@ class Conversation:
                 reserved = unseen
             elif any(t["probe"].area == "ownership" and disclaims_project(t["answer"]) for t in self.turns):
                 reserved.update((project, "confirmation") for project, area in unseen if area == "ownership")
-            if gaps and LIMIT - turn > len(unseen):
+            if design_witness and LIMIT - turn > len(unseen):
+                if status == "verified":
+                    case, _ = regression_case(design_witness)
+                    self.remaining.insert(0, replace(probe, retry=True, effect=(),
+                        question=(f"{case}, give the expected current result. Start with "
+                                  f"'{case}, expect <result>.' Then explain how you would compare a "
+                                  "cost of the current design with an alternative at different workload sizes."),
+                        reason="Check a proposed trade-off using the verified regression case.", evidence=tuple(refs)))
+            elif gaps and LIMIT - turn > len(unseen):
                 detail = ", ".join(gaps[:3])
                 self.remaining.insert(0, replace(probe, retry=True, evidence=tuple(refs),
                     question=f"{probe.project}: I couldn't locate {detail} in this checkout. "
@@ -262,7 +309,8 @@ class Conversation:
                 self.remaining.insert(0, replace(probe, retry=True, example=True,
                     question=f"{probe.project}: {boundary(probe.topic)[0]}",
                     reason="Check whether the explanation transfers to a concrete input.", evidence=tuple(refs)))
-            elif (status != "verified" or (review and review["grade"] == "partial")) and LIMIT - turn > len(reserved):
+            elif (not design_witness and (status != "verified" or (review and review["grade"] == "partial"))
+                  and LIMIT - turn > len(reserved)):
                 clarify = {"ownership": "Which file and function did you change? Give a commit or a test input and expected result.",
                            "design_reasoning": "Which measurement would make you choose a different design?",
                            "job_fit": "What exact input and expected result would you put in the regression test?",
@@ -281,6 +329,9 @@ class Conversation:
                     if term:
                         prompt = (f"How would you measure the cost of {term[0]} separately from the rest "
                                   "of the work, and what result would make you change the design?")
+                    elif probe.design_subject:
+                        prompt = (f"Which specific alternative would you compare with {probe.design_subject}, "
+                                  "what cost would you measure, and how would you vary the workload?")
                 if demonstrated and getter:
                     prompt = review["missing"]
                 elif probe.topic.startswith("call ") and review["grade"] == "partial":

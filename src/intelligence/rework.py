@@ -8,6 +8,7 @@ import re
 import subprocess
 
 from src.intelligence.code_analysis import LANGUAGES
+from src.interview.edit_effect import edit_witness
 from src.interview.ownership import renames
 
 TEST_PATH = re.compile(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_|[._-](test|spec)\.|Tests?\.\w+$")
@@ -16,9 +17,10 @@ TRIVIAL = re.compile(r"^\s*($|#|//|/\*|\*|import\b|from\b|using\b|package\b)")
 LOGIC = re.compile(r"^\s*(\}\s*)?(else\s+)?(if|elif|while|for|switch|case|return|throw|raise|catch|except)\b"
                    r"|[\w)\]]\s*%\s*[\w(]|[<>=!]=|&&|\|\|")
 STRING = re.compile(r"""("(\\.|[^"\\])*"|'(\\.|[^'\\])*')""")
+WITNESS_LIMIT = 60
 
 
-def latest_rework(root, limit=100):
+def latest_rework(root, limit=100, *, require_effect=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
 
@@ -29,6 +31,16 @@ def latest_rework(root, limit=100):
 
     current = set(git("ls-tree", "-rz", "--name-only", "HEAD").split("\0"))
     blame_cache = {}
+    sources = {}
+    checked = 0
+
+    def source(revision, path):
+        key = f"{revision}:{path}"
+        if key not in sources:
+            size = int(git("cat-file", "-s", key))
+            sources[key] = git("show", key) if size <= 256_000 else ""
+        return sources[key]
+
     for sha in git("rev-list", "--no-merges", "--min-parents=1", f"--max-count={limit}", "HEAD").split():
         patch = git("show", "--format=", "--no-ext-diff", "--no-textconv", "-M",
                     "--src-prefix=a/", "--dst-prefix=b/", "-U0", sha)
@@ -41,9 +53,10 @@ def latest_rework(root, limit=100):
             original_path = destination[1]
             if os.path.splitext(original_path)[1] not in LANGUAGES or TEST_PATH.search(original_path):
                 continue
+            parent_path = re.search(r"^--- a/([^\t\n]+)\t?$", headers, re.M)
             for hunk in hunks:
                 header, *lines = hunk.split("\n")
-                location = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", header)
+                location = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", header)
                 if not location:
                     continue
                 old, new = ([x[1:] for x in lines if x.startswith(c) and not TRIVIAL.match(x[1:])]
@@ -51,6 +64,25 @@ def latest_rework(root, limit=100):
                 squash = lambda rows: "".join("".join(rows).split())
                 if not old or not new or max(len(old), len(new)) > 20 or squash(old) == squash(new):
                     continue
+                witness = ()
+                if require_effect:
+                    if not parent_path or location[2] not in (None, "1") or location[4] not in (None, "1"):
+                        continue
+                    if not any(re.match(r"^\s*(?:if|return)\b", row) for row in new):
+                        continue
+                    if checked >= WITNESS_LIMIT:
+                        return None
+                    checked += 1
+                    old_line, new_line = int(location[1]), int(location[3])
+                    suffix = os.path.splitext(original_path)[1]
+                    try:
+                        before = source(sha + "^", parent_path[1])
+                        after = source(sha, original_path)
+                        witness = edit_witness(before, after, old_line, new_line, suffix)
+                    except (OSError, subprocess.SubprocessError, ValueError):
+                        continue
+                    if not witness:
+                        continue
                 path = original_path
                 if path not in current:
                     if moved is None:
@@ -70,12 +102,21 @@ def latest_rework(root, limit=100):
                 origins = re.findall(
                     r"^([0-9a-f]{40}) (\d+) (\d+)(?: \d+)?\n(?:[^\t\n]*\n)*?^filename ([^\n]+)\n\t([^\n]*)",
                     blame, re.M)
-                for owner, original, number, filename, source in origins:
-                    offset = int(original) - int(location[1])
+                for owner, original, number, filename, blamed_line in origins:
+                    offset = int(original) - int(location[3])
                     if owner != sha or filename != original_path or not 0 <= offset < len(added):
                         continue
                     row = added[offset]
-                    if row == source and row in new and LOGIC.search(STRING.sub('""', row)) and row.strip(" \t{}();"):
-                        return dict(sha=sha[:8], path=path, line=int(number), commit=sha,
-                                    before="\n".join(old), after="\n".join(new), anchor=row)
+                    if row == blamed_line and row in new and LOGIC.search(STRING.sub('""', row)) and row.strip(" \t{}();"):
+                        rework = dict(sha=sha[:8], path=path, line=int(number), commit=sha,
+                                      before="\n".join(old), after="\n".join(new), anchor=row)
+                        if require_effect:
+                            try:
+                                surviving = edit_witness(before, source("HEAD", path), old_line, int(number), suffix)
+                            except (OSError, subprocess.SubprocessError, ValueError):
+                                continue
+                            if witness != surviving:
+                                continue
+                            rework["witness"] = witness
+                        return rework
     return None

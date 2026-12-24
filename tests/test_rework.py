@@ -50,6 +50,13 @@ class Rework(unittest.TestCase):
     def test_ignores_work_later_removed(self):
         self.assertIsNone(latest_rework(repo({"a.py": BASE}, {"a.py": FIXED}, {"a.py": None})))
 
+    def test_witness_requires_the_effect_to_survive_an_unchanged_anchor(self):
+        before = "def decide(n):\n    if n > 4:\n        return 9\n    return 2\n"
+        after = before.replace("n > 4", "n >= 4")
+        root = repo({"decision.py": before}, {"decision.py": after},
+                    {"decision.py": after.replace("return 9", "return 11")})
+        self.assertIsNone(latest_rework(root, require_effect=True))
+
 
 if __name__ == "__main__":
     unittest.main()
