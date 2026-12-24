@@ -23,7 +23,9 @@ def source_window(roots, probe):
         lines = list(islice(file, start - 1, line + 2))
     if len(lines) <= line - start:
         return None, ""
-    source = "\n".join(f"{n}: {s.rstrip()[:140]}" for n, s in enumerate(lines, start))
+    # A verified replacement may be longer than the ordinary review excerpt.
+    source = "\n".join(f"{n}: {s.strip()[:240] if n == line and probe.design_anchor else s.rstrip()[:140]}"
+                       for n, s in enumerate(lines, start))
     return dict(ref, start_line=start, end_line=start + len(lines) - 1), source
 
 

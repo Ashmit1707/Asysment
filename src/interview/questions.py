@@ -28,6 +28,7 @@ class Probe:
     effect: tuple = ()
     rework: dict | None = None
     design_subject: str = ""
+    design_anchor: str = ""
 
     def public(self):
         return dict(project=self.project, area=self.area, question=self.question,
@@ -114,6 +115,34 @@ def changed_guard(probe, turn=0):
                  "Check whether the candidate can design a regression case for a changed condition.",
                  tuple(r for r in probe.evidence if r["type"] == "code"),
                  retry=True, mutation=(name, old, new, bound), boundary_turn=turn)
+
+
+def edit_symbols(line):
+    """Names outside literals, with called functions first."""
+    code = re.sub(r"""(?:\b[rfbu]{1,2})?(?:'[^']*'|"[^"]*")|//.*|#.*""", "", line)
+    words = [m for m in re.finditer(r"[A-Za-z_]\w*", code)
+             if m[0] not in {"if", "elif", "else", "return", "while", "for", "and", "or", "not",
+                             "true", "false", "True", "False", "None", "null", "self", "this",
+                             "const", "let", "var", "new", "throw", "raise", "in", "is"}]
+    words.sort(key=lambda m: not code[m.end():].lstrip().startswith("("))
+    return [m[0] for m in words]
+
+
+def edit_design_probe(probe, refs):
+    """Use the verified replacement as the subject of a pending fallback question."""
+    line = probe.edit[1]
+    words = edit_symbols(line)
+    if not words:
+        return None
+    old = set(edit_symbols(probe.edit[0]))
+    subject = next((name for name in words if name not in old), words[0])
+    ref = next(r for r in refs if r["type"] == "code")
+    return Probe(probe.project, "design_reasoning",
+                 f"In {probe.project}, at {ref['path']} line {ref['start_line']}, how would you compare "
+                 f"this change involving {subject} with a specific alternative? Name a cost to measure "
+                 "and how you would vary the workload.",
+                 "Compare alternatives for the verified edit.", tuple(refs),
+                 design_subject=subject, design_anchor=line)
 
 
 def make_probes(projects):

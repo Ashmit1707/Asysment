@@ -5,11 +5,13 @@ import re
 from time import monotonic
 
 from src.ingestion.repository import commit_index
-from src.interview.questions import Probe, make_probes, override, boundary, changed_guard, guard_clarification
+from src.interview.questions import (Probe, make_probes, override, boundary, changed_guard,
+                                     guard_clarification, edit_design_probe)
 from src.interview.questions import prompt as topic_prompt
 from src.interview.evaluation import evaluate, disclaims_project, prediction
 from src.interview.semantic import interpret
-from src.interview.context import getter_definition, measurement_plan, missing_delimiter, review_answer, source_window
+from src.interview.context import (cited_line, getter_definition, measurement_plan, missing_delimiter,
+                                   review_answer, source_window)
 from src.interview.ownership import check_change, missing_artifacts
 from src.interview.edit_effect import assisted_effect, effect_question
 from src.interview.design import (current_design_plan, design_evidence, matches_rework,
@@ -140,7 +142,11 @@ class Conversation:
                                            if candidate_answer.strip() else []))
         elif probe.design_subject:
             window, code = source_window(self.roots, probe)
-            measured = bool(window and current_design_plan(probe.design_subject, candidate_answer, code))
+            if probe.design_anchor:
+                _, line = cited_line(probe, code)
+                code = line if line.partition(": ")[2].strip() == probe.design_anchor else ""
+            measured = bool(window and current_design_plan(
+                probe.design_subject, candidate_answer, code, edited=bool(probe.design_anchor)))
             if measured:
                 status = "verified"
                 assessment = "The plan compares the cited operation with an alternative and names a measurable cost and workload."
@@ -285,6 +291,13 @@ class Conversation:
                 if turn + slot < LIMIT:
                     self.remaining.insert(slot, change)
         if probe.edit and status == "verified" and turn < LIMIT:
+            for i, planned in enumerate(self.remaining):
+                if (planned.project == probe.project and planned.area == "design_reasoning"
+                        and not planned.rework and not planned.retry):
+                    replacement = edit_design_probe(probe, refs)
+                    if replacement:
+                        self.remaining[i] = replacement
+                    break
             unseen = {(p.project, p.area) for p in self.remaining} - {
                 (t["probe"].project, t["probe"].area) for t in self.turns}
             if probe.effect and LIMIT - turn > len(unseen):

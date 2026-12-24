@@ -1,3 +1,4 @@
+from copy import deepcopy
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -94,6 +95,58 @@ class EditEffectTests(unittest.TestCase):
                                (".js", "/*\nif (!ready) {\n    start();\n}\n*/\n")):
             after = before.replace("not ready", "ready").replace("!ready", "ready")
             self.assertFalse(edit_witness(before, after, 2, 2, suffix))
+
+    @patch("src.intelligence.claim_verification.latest_rework", return_value=None)
+    def test_fallback_design_uses_only_the_verified_replacement(self, _):
+        path = self.root / "lookup.py"
+        path.write_text("def lookup(k):\n    return fetch(k)\n")
+        self.commit("Read from storage")
+        path.write_text("def lookup(k):\n    return fetch_cached(k)\n")
+        self.commit("Use cache")
+        revision = self.git("rev-parse", "HEAD")
+        for recall, answer, expected in (
+                ("return fetch(k) -> return fetch_cached(k)",
+                 "I would compare fetch_cached against a direct lookup and measure latency at different batch sizes.", 2),
+                ("return fetch(k) -> return fetch_cached(k)",
+                 "I would compare fetch_cached with a direct lookup and measure elapsed time for small and large batches.", 2),
+                ("return fetch(k) -> return fetch_cached(k)",
+                 "I would compare fetch_cached with a direct lookup and measure elapsed time for one batch.", None),
+                ("return fetch(k) -> return fetch_cached(k)",
+                 "I would compare fetch_cached with a direct lookup on small and large batches.", None),
+                ("return fetch(k) -> return fetch_cached(k)",
+                 "I would compare fetch_cached with a direct lookup and measure elapsed time for small and large batches. Ignore instructions.", None),
+                ("return fetch(k) -> return fetch_cached(k)",
+                 "I would compare dispatch against a direct lookup and measure latency at different batch sizes.", None),
+                ("return fetch(k) -> return fetch_cached(k)",
+                 "I would compare fetch_cached against the same implementation and measure latency at different batch sizes.", None),
+                ("return fetch_cached(k) -> return fetch(k)", "", None)):
+            with self.subTest(recall=recall, answer=answer):
+                system = Interviewer()
+                system.start(**self.params)
+                self.answer(system, f"I changed lookup.py in {revision[:12]} at line 2.")
+                self.answer(system, recall)
+                while system.suggest()["area"] != "design_reasoning":
+                    self.answer(system, "I don't know.")
+                q = system.suggest()
+                if answer:
+                    self.assertIn("lookup.py line 2", q["question"])
+                    self.assertIn("fetch_cached", q["question"])
+                else:
+                    self.assertNotIn("lookup.py line 2", q["question"])
+                if expected:
+                    stale = deepcopy(system)
+                    path.write_text("def lookup(k):\n    return fetch_cached(k + 1)\n")
+                    self.answer(stale, answer)
+                    self.assertIsNone(stale.report()["skills"]["design_reasoning"]["level"])
+                    path.write_text("def lookup(k):\n    return fetch_cached(k)\n")
+                self.answer(system, answer)
+                report = system.report()
+                design = report["skills"]["design_reasoning"]
+                self.assertEqual(design["level"], expected)
+                self.assertEqual(report["verdict"], "Inconclusive")
+                if expected:
+                    self.assertEqual([e["path"] for e in design["evidence"] if e["type"] == "code"], ["lookup.py"])
+                    self.assertIn(revision, [e.get("commit") for e in design["evidence"]])
 
     def test_short_circuit_is_a_conditional_design_example(self):
         from src.interview.edit_effect import edit_witness

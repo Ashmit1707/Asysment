@@ -6,6 +6,7 @@ from time import monotonic
 from src.interview.context import measurement_plan
 from src.interview.edit_effect import INJECTION_OR_UNCERTAIN, unique_object
 from src.interview.semantic import SMALL
+from src.interview.questions import edit_symbols
 
 
 def identifiers(source):
@@ -100,13 +101,36 @@ def compatibility_tradeoff(witness, explanation):
     return bool(re.fullmatch(rf"(?:i would|i'd) (?:{compare} and {measure}|{measure} and {compare})[.!]?", plan))
 
 
-def current_design_plan(subject, answer, code):
+def edit_measurement_plan(text):
+    """Recognize timing experiments that describe the workloads in prose."""
+    if measurement_plan(text):
+        return True
+    if re.search(r"\b(?:not|never|no|without|\w+n['’]t)\b", text):
+        return False
+    if not re.search(r"\b(?:measure|benchmark|profile|time)\b", text):
+        return False
+    metric = re.search(r"\b(?:latency|throughput|peak memory|allocations|bytes|milliseconds|"
+                       r"(?:median|mean|average|elapsed|total|wall clock|cpu) (?:\w+ ){0,2}time|"
+                       r"time per \w+)\b", text)
+    workload = re.search(r"\b(?:short and long|small and large|low and high|"
+                         r"(?:double|halve|vary|increase) (?:the )?(?:length|size|number|count)|"
+                         r"\d+\s*(?:to|vs\.?|versus|and)\s*\d+\s+\w+|"
+                         r"(?:one|two|three|ten|a hundred|a thousand)(?:, | and )"
+                         r"(?:one|two|three|ten|a hundred|a thousand)\s+\w+)\b", text)
+    return bool(metric and workload)
+
+
+def current_design_plan(subject, answer, code, *, edited=False):
     """A proposed comparison needs a cited operation, an alternative and a measurement."""
     if len(answer) > 512 or INJECTION_OR_UNCERTAIN.search(answer):
         return False
-    name = rf"\b{re.escape(subject.casefold())}\b"
+    names = edit_symbols(code.partition(": ")[2]) if edited else [subject]
+    if not names:
+        return False
+    name = r"\b(?:" + "|".join(re.escape(n.casefold()) for n in names) + r")\b"
     text = " ".join(answer.casefold().split())
-    if not (re.search(name, code.casefold()) and re.search(name, text) and measurement_plan(text)):
+    measure = edit_measurement_plan if edited else measurement_plan
+    if not (re.search(name, code.casefold()) and re.search(name, text) and measure(text)):
         return False
     alternative = (re.search(r"\b(?:compare|comparing)\b([^.!?]*?)\b(?:with|against|versus)\b\s+([^.!?]+)", text)
                    or re.search(r"\b(?:benchmark|profile)\b([^.!?]*?)\b(?:against|versus)\b\s+([^.!?]+)", text))
@@ -114,7 +138,7 @@ def current_design_plan(subject, answer, code):
         return False
     base, proposal = alternative.groups()
     proposal = re.split(r"\s+(?:and|then)\s+(?:benchmark|measure|profile)\b", proposal, maxsplit=1)[0].strip()
-    if not re.search(name, base):
+    if not re.search(name, base) or (edited and base.strip() == proposal):
         return False
     return (len(re.findall(r"\w+", proposal)) >= 2
             and not re.fullmatch(rf"(?:the )?(?:same (?:implementation|design|code)|itself|{name})", proposal))
