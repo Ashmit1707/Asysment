@@ -1,8 +1,12 @@
 # Offline Docker latency report
 
+## Default CPU runtime at fd2bbe7
+
+The [current run](doc/benchmarks/finale/fallback-latency.csv) repeated the offline checks below after the [fallback design change](doc/benchmarks/finale/fallback.md). All 28 Python files matched the image. The protocol test, 12 interviews, two rankings and repeatability check passed with zero latency violations. Maximum start time was 1.276577 s and maximum ranking time was 0.801240 s. The slowest suggestion took 2.396 ms. Maxima for asked, record, notes and report were 1.810, 8.073, 2.694 and 1.953 ms respectively.
+
 ## Default CPU runtime at 8507545
 
-The [latest measurements](doc/benchmarks/finale/latency.csv) cover the six organizer candidates in both modes with the shared job description and demo script. Each interview ran in its own container with networking disabled and read-only candidate data. All 12 interviews passed the harness and a second validation of their outputs. Both rankings passed. There were zero time limit violations. Two AI-only runs of candidate_01 returned identical replies.
+The [earlier measurements](doc/benchmarks/finale/latency.csv) cover the six organizer candidates in both modes with the shared job description and demo script. Each interview ran in its own container with networking disabled and read-only candidate data. All 12 interviews passed the harness and a second validation of their outputs. Both rankings passed. There were zero time limit violations. Two AI-only runs of candidate_01 returned identical replies.
 
 | Method | Maximum observed time |
 | --- | ---: |

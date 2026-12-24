@@ -1,5 +1,7 @@
 # Rules runtime at 8507545
 
+For the later comparison of design questions at fd2bbe7, see [fallback evaluation](fallback.md).
+
 The development comparison used four edits from Pendulum and h2. The final comparison used three different repositories and one edit per repository. The test driver supplied the same source-based answers to the baseline (9f2896c) and the candidate (8507545). These are simulated interviews with known profile labels. They do not measure identification of real people.
 
 | Final evaluation | Baseline | Candidate |
