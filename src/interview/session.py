@@ -12,7 +12,8 @@ from src.interview.semantic import interpret
 from src.interview.context import getter_definition, measurement_plan, missing_delimiter, review_answer, source_window
 from src.interview.ownership import check_change, missing_artifacts
 from src.interview.edit_effect import assisted_effect, effect_question
-from src.interview.design import current_design_plan, design_evidence, matches_rework, regression_case, regression_plan
+from src.interview.design import (current_design_plan, design_evidence, matches_rework,
+                                  regression_case, regression_level)
 from src.inference.local import configured
 
 LIMIT = 10
@@ -100,6 +101,7 @@ class Conversation:
         demonstrated = False
         gaps = []
         measured = False
+        tradeoff = False
         previous_turn = self.turns[-1] if self.turns else None
         continuation = (probe.retry and previous_turn and previous_turn["probe"].project == probe.project
                         and previous_turn["probe"].area == probe.area
@@ -110,12 +112,16 @@ class Conversation:
             window, code = source_window(self.roots, probe)
             valid_source = bool(window and matches_rework(probe, code))
             if probe.retry:
-                measured = bool(valid_source and continuation and previous_turn["status"] == "verified"
-                                and previous_turn["probe"].rework == probe.rework
-                                and regression_plan(design_witness, candidate_answer))
+                linked = (valid_source and continuation and previous_turn["status"] == "verified"
+                          and previous_turn["probe"].rework == probe.rework)
+                level = regression_level(design_witness, candidate_answer) if linked else None
+                measured = level is not None
+                tradeoff = level == 3
                 if measured:
                     refs.extend(r for r in probe.evidence if r["type"] == "answer" and r["turn"] == turn - 1)
                     assessment = "The regression prediction matches the current code, and the plan compares a measurable cost."
+                    if tradeoff:
+                        assessment = "The two caller requirements match the competing results of the current and previous revisions."
                 else:
                     assessment = "Give the correct current result, a metric and workloads for comparing the designs."
                 supported = measured
@@ -246,7 +252,7 @@ class Conversation:
             refs.append({"type": "answer", "turn": turn, "quote": candidate_answer})
         self.turns.append(dict(turn=turn, probe=probe, answer=candidate_answer,
                                status=status, assessment=assessment, evidence=refs, linked_change=linked_change,
-                               review=review, demonstrated=demonstrated, measured=measured, gaps=gaps,
+                               review=review, demonstrated=demonstrated, measured=measured, tradeoff=tradeoff, gaps=gaps,
                                related_turn=change[0]["turn"] if change else None))
         if probe.example and status == "verified" and turn < LIMIT:
             change = changed_guard(probe, turn)
@@ -296,8 +302,10 @@ class Conversation:
                     case, _ = regression_case(design_witness)
                     self.remaining.insert(0, replace(probe, retry=True, effect=(),
                         question=(f"{case}, give the expected current result. Start with "
-                                  f"'{case}, expect <result>.' Then explain how you would compare a "
-                                  "cost of the current design with an alternative at different workload sizes."),
+                                  f"'{case}, expect <result>.' Which callers benefit and which lose out? "
+                                  "Use ‘The current version supports callers needing <result> but breaks callers "
+                                  "expecting <other result>. I would compare the current version against the "
+                                  "previous version and measure <metric> at different workload sizes.’"),
                         reason="Check a proposed trade-off using the verified regression case.", evidence=tuple(refs)))
             elif gaps and LIMIT - turn > len(unseen):
                 detail = ", ".join(gaps[:3])

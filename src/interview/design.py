@@ -46,7 +46,7 @@ def matches_rework(probe, code):
 
 def regression_case(witness):
     if witness[0] == "bool_guard":
-        return witness[4], "runs" if witness[6] else "skips"
+        return witness[4], "the branch to run" if witness[6] else "the branch to skip"
     if witness[0] == "expr_return":
         _, _, variable, value, _, after = witness
     else:
@@ -54,15 +54,39 @@ def regression_case(witness):
     return f"For {variable} = {value}", str(after).lower()
 
 
-def regression_plan(witness, answer):
-    """Check the actual regression prediction, plus a proposed comparison."""
+def regression_level(witness, answer):
+    """Score the predicted result and comparison, with extra credit for a verified trade-off."""
     if len(answer) > 512 or INJECTION_OR_UNCERTAIN.search(answer):
-        return False
+        return None
     case, expected = regression_case(witness)
     prediction, _, explanation = " ".join(answer.casefold().split()).partition(". ")
-    return (prediction == f"{case.lower()}, expect {expected}"
-            and measurement_plan(explanation)
-            and bool(re.search(r"\b(?:compare|versus|against)\b", explanation)))
+    if (prediction != f"{case.lower()}, expect {expected}" or not measurement_plan(explanation)
+            or not re.search(r"\b(?:compare|versus|against)\b", explanation)):
+        return None
+    # A comparison plan cannot rescue an explicit, inconsistent caller claim.
+    if re.search(r"\bcallers\b", explanation):
+        return 3 if compatibility_tradeoff(witness, explanation) else None
+    return 2
+
+
+def compatibility_tradeoff(witness, explanation):
+    """Check competing caller requirements against the two observed results."""
+    if witness[0] == "bool_guard":
+        previous = "the branch to run" if witness[5] else "the branch to skip"
+    else:
+        previous = str(witness[4] if witness[0] == "expr_return" else witness[3]).lower()
+    _, current = regression_case(witness)
+    # The caller requirements are hypothetical. The only asserted results are
+    # those independently computed for the same input in the two revisions.
+    version = r"(?:guard|version|implementation|expression|design)"
+    return bool(re.fullmatch(
+        rf"(?:the )?(?:current|new) {version} (?:supports|helps|benefits) callers "
+        rf"(?:needing|who need|expecting|who expect) {re.escape(current)} "
+        rf"but (?:breaks|hurts|disadvantages) callers (?:needing|who need|expecting|who expect) "
+        rf"{re.escape(previous)}\. (?:i would|i'd) compare (?:the )?(?:current|new) {version} "
+        rf"(?:with|against|versus) (?:the )?(?:old|previous|prior) {version} "
+        r"and (?:benchmark|measure|profile) (?:latency|throughput|peak memory|allocations|bytes) "
+        r"at (?:varying|different|increasing) (?:input|workload|batch) sizes[.!]?", explanation))
 
 
 def current_design_plan(subject, answer, code):

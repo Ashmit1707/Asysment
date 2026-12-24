@@ -361,6 +361,11 @@ def effect_question(project, path, line, witness, *, personal=True):
     edit = "your edit" if personal else "the edit"
     if tag == "bool_guard":
         case_desc = witness[4]
+        if witness[7] == "comparison_change":
+            return (f"{project} ({path}): line {line}: {case_desc}, for integer inputs, "
+                    f"did the condition pass before {edit} and does it pass now? "
+                    "Use ‘Before <true/false>, now <true/false> because the new condition "
+                    "<includes/excludes> the input.’")
         return (f"{project} ({path}): line {line}: {case_desc}, did the branch run before {edit} "
                 "and does it run now? Explain what changed in the condition.")
     if tag == "expr_return":
@@ -426,6 +431,8 @@ def _check_bool_guard_effect(witness, answer):
     run_neg = r"(?:skipped|did not run|didn't run|does not run|doesn't run|was false|is false|false|no)"
     run_pat = rf"({run_pos}|{run_neg})"
     cause_patterns = {
+        "comparison_change": (r"the (?:new )?(?:condition|comparison|guard) (?:now )?"
+                              + ("includes" if new_runs else "excludes") + r" (?:the|that) input"),
         "negation_added": r"(?:the )?(?:condition|guard|check|flag) (?:is |was )?(?:now )?(?:negated|inverted)|negation was added|(?:not|!) was added",
         "negation_removed": r"(?:the )?(?:negation|not|!) was removed|(?:the )?(?:condition|guard|check|flag) is no longer negated",
         "and_to_or": r"(?:we |it )?(?:changed|switched|replaced) (?:&&|and) (?:to|with) (?:\|\||or)|(?:the )?(?:guard|condition) (?:now )?uses (?:\|\||or) instead of (?:&&|and)|only one (?:condition|operand|side) needs to be true",

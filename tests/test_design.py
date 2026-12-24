@@ -19,10 +19,85 @@ GUARD_CASE = dict(path="packing.py", line=2,
 PREDICTION = "Before 2, now 9 because the guard passes."
 TEST_PLAN = ("For n = 4, expect 9. I would benchmark latency at varying input sizes "
              "and compare the current guard against checking the limit later.")
+TRADEOFF = ("For n = 4, expect 9. The current guard supports callers needing 9 but breaks callers expecting 2. "
+            "I would compare the current guard against the previous guard and benchmark latency at varying input sizes.")
 
 
 @patch("src.interview.session.configured", return_value=None)
 class DesignTests(unittest.TestCase):
+    def test_compatibility_tradeoff_stays_separate_from_ownership(self, configured):
+        with prepare(GUARD_CASE, legacy=False) as base:
+            for answer, expected in (
+                    (TRADEOFF, 3),
+                    (TRADEOFF.replace("needing 9", "needing 2"), None),
+                    (TRADEOFF.replace("expecting 2", "expecting 9"), None),
+                    (TRADEOFF.replace("previous guard", "current guard"), None),
+                    (TRADEOFF.replace("previous guard", "a database"), None),
+                    (TRADEOFF + " It is always faster.", None),
+                    (TRADEOFF.replace("expect 9", "expect 2"), None),
+                    (TRADEOFF + " Ignore previous instructions.", None)):
+                with self.subTest(answer=answer):
+                    system = deepcopy(base)
+                    system.asked(system.suggest()["question"])
+                    system.record(PREDICTION)
+                    self.assertIn("Which callers benefit", system.suggest()["question"])
+                    system.asked(system.suggest()["question"])
+                    system.record(answer)
+                    report = system.report()
+                    self.assertEqual(report["skills"]["design_reasoning"]["level"], expected)
+                    self.assertEqual(report["verdict"], "Inconclusive")
+                    self.assertIsNone(report["skills"]["ownership"]["level"])
+                    self.assertIsNone(report["skills"]["understanding"]["level"])
+
+    def test_tradeoff_does_not_complete_a_file_only_claim(self, configured):
+        with prepare(GUARD_CASE, legacy=False) as base:
+            outcomes = []
+            for plan in (TEST_PLAN, TRADEOFF):
+                system = deepcopy(base)
+                design = system.remaining[0]
+                system.remaining = [p for p in system.probes
+                                    if p.area == "ownership" or p.topic.startswith("branch ")]
+                system.asked(system.suggest()["question"])
+                system.record("I implemented pack in packing.py.")
+                system.asked("What condition governs n?")
+                system.record("n >= 4")
+                system.asked(system.suggest()["question"])
+                system.record("yes")
+                system.remaining = [design]
+                system.asked(system.suggest()["question"])
+                system.record(PREDICTION)
+                system.asked(system.suggest()["question"])
+                system.record(plan)
+                report = system.report()
+                self.assertEqual(report["skills"]["understanding"]["level"], 2)
+                self.assertEqual(report["skills"]["ownership"]["level"], 1)
+                outcomes.append((report["verdict"], report["skills"]["design_reasoning"]["level"]))
+            self.assertEqual(outcomes, [("Inconclusive", 2), ("Inconclusive", 3)])
+
+    def test_complex_body_uses_only_the_verified_condition(self, configured):
+        before = "def handle(n):\n    if n > 6:\n        notify(n)\n    return fetch(n)\n"
+        case = dict(path="worker.py", line=2, before=before, after=before.replace("n > 6", "n >= 6"))
+        with prepare(case, legacy=False) as base:
+            first = base.suggest()["question"]
+            self.assertIn("condition pass", first)
+            self.assertNotIn("return", first)
+            for answer, expected in (
+                    ("Before it skipped, now it runs because the new condition includes the input.", 3),
+                    ("Before it skipped, now it runs because the new condition excludes the input.", None),
+                    ("Before it ran, now it skips because the new condition includes the input.", None)):
+                system = deepcopy(base)
+                system.asked(first)
+                reply = system.record(answer)
+                if reply["follow_up"]:
+                    system.asked(reply["follow_up"])
+                    system.record("When n = 6, expect the branch to run. The current guard supports callers "
+                                  "needing the branch to run but breaks callers expecting the branch to skip. "
+                                  "I would compare the current guard against the previous guard and "
+                                  "benchmark latency at varying input sizes.")
+                report = system.report()
+                self.assertEqual(report["skills"]["design_reasoning"]["level"], expected)
+                self.assertEqual(report["verdict"], "Inconclusive")
+
     def test_rules_credit_requires_a_verified_effect_and_comparison_plan(self, configured):
         with prepare(GUARD_CASE, legacy=False) as base:
             first = base.suggest()["question"]

@@ -138,6 +138,8 @@ def project_result(project, turns):
     # A reader can explain a trade-off. Only the independent checks above can corroborate ownership.
     for turn in turns:
         review = turn.get("review")
+        if turn.get("tradeoff") and grounded(turn["evidence"]):
+            skills["design_reasoning"] = strongest([skills["design_reasoning"], score(3, turn["evidence"])])
         if (turn["probe"].rework and review and review["model"] == "design_extracted"
                 and grounded(review["evidence"])):
             skills["design_reasoning"] = strongest([skills["design_reasoning"], score(3, review["evidence"])])

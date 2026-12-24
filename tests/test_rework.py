@@ -57,6 +57,13 @@ class Rework(unittest.TestCase):
                     {"decision.py": after.replace("return 9", "return 11")})
         self.assertIsNone(latest_rework(root, require_effect=True))
 
+    def test_condition_only_rejects_equal_bounds_and_compound_or_unrelated_guards(self):
+        before = "def handle(n):\n    if n > 6:\n        notify(n)\n"
+        for guard in ("n >= 7", "n >= 6 and ready", "count >= 6"):
+            with self.subTest(guard=guard):
+                root = repo({"handler.py": before}, {"handler.py": before.replace("n > 6", guard)})
+                self.assertIsNone(latest_rework(root, require_effect=True))
+
 
 if __name__ == "__main__":
     unittest.main()

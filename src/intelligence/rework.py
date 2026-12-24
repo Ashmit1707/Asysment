@@ -7,8 +7,8 @@ import os
 import re
 import subprocess
 
-from src.intelligence.code_analysis import LANGUAGES
-from src.interview.edit_effect import edit_witness
+from src.intelligence.code_analysis import LANGUAGES, operations
+from src.interview.edit_effect import STR_COMPARISONS, edit_witness
 from src.interview.ownership import renames
 
 TEST_PATH = re.compile(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_|[._-](test|spec)\.|Tests?\.\w+$")
@@ -18,6 +18,37 @@ LOGIC = re.compile(r"^\s*(\}\s*)?(else\s+)?(if|elif|while|for|switch|case|return
                    r"|[\w)\]]\s*%\s*[\w(]|[<>=!]=|&&|\|\|")
 STRING = re.compile(r"""("(\\.|[^"\\])*"|'(\\.|[^'\\])*')""")
 WITNESS_LIMIT = 60
+
+
+def condition_witness(before, after, old_line, new_line, suffix):
+    """Compare a local integer condition, without inferring the enclosing function's result."""
+    predicates = []
+    for body, line in ((before, old_line), (after, new_line)):
+        if not body:
+            return ()
+        matches = [value for n, kind, value in operations("source" + suffix, body)
+                   if n == line and kind == "branch"]
+        if len(matches) != 1:
+            return ()
+        match = re.fullmatch(r"([A-Za-z_]\w*)\s*(<=|>=|==|!=|<|>)\s*(\d{1,12})", matches[0])
+        if not match:
+            return ()
+        name, op, bound = match.groups()
+        predicates.append((name, op, int(bound)))
+    old, new = predicates
+    if old[0] != new[0] or old == new:
+        return ()
+    for value in sorted({bound + delta for _, _, bound in predicates for delta in (-1, 0, 1)}):
+        was, now = (STR_COMPARISONS[op](value, bound) for _, op, bound in predicates)
+        if was != now:
+            return ("bool_guard", old[0], old, new, f"When {old[0]} = {value}",
+                    was, now, "comparison_change")
+    return ()
+
+
+def design_witness(before, after, old_line, new_line, suffix):
+    return (edit_witness(before, after, old_line, new_line, suffix)
+            or condition_witness(before, after, old_line, new_line, suffix))
 
 
 def latest_rework(root, limit=100, *, require_effect=False):
@@ -78,7 +109,7 @@ def latest_rework(root, limit=100, *, require_effect=False):
                     try:
                         before = source(sha + "^", parent_path[1])
                         after = source(sha, original_path)
-                        witness = edit_witness(before, after, old_line, new_line, suffix)
+                        witness = design_witness(before, after, old_line, new_line, suffix)
                     except (OSError, subprocess.SubprocessError, ValueError):
                         continue
                     if not witness:
@@ -112,7 +143,7 @@ def latest_rework(root, limit=100, *, require_effect=False):
                                       before="\n".join(old), after="\n".join(new), anchor=row)
                         if require_effect:
                             try:
-                                surviving = edit_witness(before, source("HEAD", path), old_line, int(number), suffix)
+                                surviving = design_witness(before, source("HEAD", path), old_line, int(number), suffix)
                             except (OSError, subprocess.SubprocessError, ValueError):
                                 continue
                             if witness != surviving:
