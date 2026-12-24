@@ -224,6 +224,22 @@ class Conversation:
                 topic, edit, witness, named_path = topics[0]
                 if topic or edit:
                     ref = refs[0]
+                    if witness and witness[-1] == "short_circuit":
+                        # A conditional example can support design reasoning only. Prefer
+                        # the claimed location over an unrelated current-code question.
+                        for i, planned in enumerate(self.remaining):
+                            if (planned.project == probe.project and planned.area == "design_reasoning"
+                                    and not planned.rework):
+                                line = ref["start_line"]
+                                change = dict(path=ref["path"], line=line, witness=witness,
+                                              anchor=edit[1], commit=next(r["commit"] for r in refs
+                                                                          if r["type"] == "commit"))
+                                self.remaining[i] = replace(planned, evidence=(ref,), effect=witness,
+                                    rework=change, design_subject="",
+                                    question=effect_question(probe.project, ref["path"], line, witness, personal=False),
+                                    reason="Compare the two conditions under explicit input assumptions.")
+                                break
+                        witness = ()
                     task = ("What changed here compared with the parent revision? Describe the old and new behavior."
                             if edit else topic_prompt(topic))
                     question = f"{probe.project} ({ref['path']}): line {ref['start_line']}: {task}"
@@ -300,12 +316,18 @@ class Conversation:
             if design_witness and LIMIT - turn > len(unseen):
                 if status == "verified":
                     case, _ = regression_case(design_witness)
-                    self.remaining.insert(0, replace(probe, retry=True, effect=(),
-                        question=(f"{case}, give the expected current result. Start with "
+                    question = (f"{case}, give the expected current result. Start with "
                                   f"'{case}, expect <result>.' Which callers benefit and which lose out? "
                                   "Use ‘The current version supports callers needing <result> but breaks callers "
                                   "expecting <other result>. I would compare the current version against the "
-                                  "previous version and measure <metric> at different workload sizes.’"),
+                                  "previous version and measure <metric> at different workload sizes.’")
+                    if design_witness[-1] == "short_circuit":
+                        question = (f"{case}, give the expected current result. Start with "
+                                    f"'{case}, expect <result>.' How would you compare the two versions? "
+                                    "Use ‘I would compare the current version against the previous version "
+                                    "and measure <metric> at different workload sizes.’")
+                    self.remaining.insert(0, replace(probe, retry=True, effect=(),
+                        question=question,
                         reason="Check a proposed trade-off using the verified regression case.", evidence=tuple(refs)))
             elif gaps and LIMIT - turn > len(unseen):
                 detail = ", ".join(gaps[:3])

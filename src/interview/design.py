@@ -63,6 +63,11 @@ def regression_level(witness, answer):
     if (prediction != f"{case.lower()}, expect {expected}" or not measurement_plan(explanation)
             or not re.search(r"\b(?:compare|versus|against)\b", explanation)):
         return None
+    if witness[-1] == "short_circuit":
+        return 2 if re.fullmatch(
+            r"(?:i would|i'd) compare the current version against the previous version and "
+            r"measure (?:latency|throughput|peak memory|allocations|bytes) at different "
+            r"(?:input|workload|batch) sizes[.!]?", explanation) else None
     # A comparison plan cannot rescue an explicit, inconsistent caller claim.
     if re.search(r"\bcallers\b", explanation):
         return 3 if compatibility_tradeoff(witness, explanation) else None

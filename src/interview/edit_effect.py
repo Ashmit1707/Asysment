@@ -337,6 +337,35 @@ def _bool_guard_witness(old_text, new_text):
     return ()
 
 
+def _short_circuit_witness(old, new):
+    """Compare a retained call against a new leading guard, assuming an integer result."""
+    if not (isinstance(new, ast.BoolOp) and isinstance(new.op, ast.And) and len(new.values) == 2):
+        return ()
+    gate, retained = new.values
+    if not (isinstance(old, ast.Compare) and isinstance(gate, ast.Compare)
+            and ast.dump(old) == ast.dump(retained)
+            and all(len(node.ops) == 1 and type(node.ops[0]) in COMPARISONS
+                    and isinstance(node.left, ast.Name) for node in (old, gate))
+            and gate.left.id == old.left.id and isinstance(old.comparators[0], ast.Call)):
+        return ()
+    bound = _const_value(gate.comparators[0])
+    if type(bound) is not int:
+        return ()
+    call = old.comparators[0]
+    if not isinstance(call.func, (ast.Name, ast.Attribute)):
+        return ()
+    name = old.left.id
+    for value in (bound, bound - 1, bound + 1):
+        if COMPARISONS[type(gate.ops[0])](value, bound):
+            continue
+        for result in (value, value - 1, value + 1):
+            if COMPARISONS[type(old.ops[0])](value, result):
+                case = f"When {name} = {value} and the call would return {result} if reached"
+                return ("bool_guard", name, ast.unparse(old), ast.unparse(new), case,
+                        True, False, "short_circuit")
+    return ()
+
+
 def edit_witness(before, after, old_line, new_line, suffix=".py"):
     """Extract a statically verifiable behavioral witness; abstain when semantics are opaque."""
     guard = effect_witness(before, after, old_line, new_line, suffix=suffix)
@@ -352,7 +381,26 @@ def edit_witness(before, after, old_line, new_line, suffix=".py"):
     new_text = new_lines[new_line - 1].strip()
     if not old_text or not new_text or old_text == new_text:
         return ()
-    return _bool_guard_witness(old_text, new_text) or ()
+    witness = _bool_guard_witness(old_text, new_text)
+    if not witness and suffix != ".py":
+        return ()
+    predicates = []
+    for source, number in ((before, old_line), (after, new_line)):
+        if suffix == ".py":
+            try:
+                tree = ast.parse(source)
+            except (SyntaxError, RecursionError, ValueError):
+                return ()
+            tests = [node.test for node in ast.walk(tree) if isinstance(node, ast.If)
+                     and node.lineno == number and node.test.end_lineno == number]
+            if len(tests) != 1:
+                return ()
+            predicates.append(tests[0])
+        else:
+            lines = _strip_comments_and_strings(source).splitlines()
+            if suffix not in BRACE_SUFFIXES or number > len(lines) or not lines[number - 1].strip():
+                return ()
+    return witness or _short_circuit_witness(*predicates)
 
 
 def effect_question(project, path, line, witness, *, personal=True):
@@ -361,6 +409,11 @@ def effect_question(project, path, line, witness, *, personal=True):
     edit = "your edit" if personal else "the edit"
     if tag == "bool_guard":
         case_desc = witness[4]
+        if witness[7] == "short_circuit":
+            return (f"{project} ({path}): line {line}: {case_desc}, for integer values, "
+                    f"did the condition pass before {edit} and does it pass now? "
+                    "Use ‘Before <true/false>, now <true/false> because the new guard "
+                    "<skips/runs> the call.’")
         if witness[7] == "comparison_change":
             return (f"{project} ({path}): line {line}: {case_desc}, for integer inputs, "
                     f"did the condition pass before {edit} and does it pass now? "
@@ -431,6 +484,7 @@ def _check_bool_guard_effect(witness, answer):
     run_neg = r"(?:skipped|did not run|didn't run|does not run|doesn't run|was false|is false|false|no)"
     run_pat = rf"({run_pos}|{run_neg})"
     cause_patterns = {
+        "short_circuit": r"the (?:new )?(?:guard|condition|check) (?:now )?skips the call",
         "comparison_change": (r"the (?:new )?(?:condition|comparison|guard) (?:now )?"
                               + ("includes" if new_runs else "excludes") + r" (?:the|that) input"),
         "negation_added": r"(?:the )?(?:condition|guard|check|flag) (?:is |was )?(?:now )?(?:negated|inverted)|negation was added|(?:not|!) was added",

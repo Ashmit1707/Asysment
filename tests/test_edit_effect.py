@@ -71,6 +71,63 @@ class EditEffectTests(unittest.TestCase):
         self.answer(system, "Before 1, now 0 because the guard fails.", "What happens to a string?")
         self.assertEqual(system.report()["verdict"], "Inconclusive")
 
+    def test_surviving_expression_with_changed_function_loses_witness(self):
+        path = self.root / "offset.py"
+        path.write_text("def offset(n):\n    return n + 1\n")
+        self.commit("Initial expression")
+        path.write_text("def offset(n):\n    return n + 2\n")
+        self.commit("Change offset")
+        sha = self.git("rev-parse", "HEAD")
+        path.write_text("def offset(n):\n    n = 0\n    return n + 2\n")
+        self.commit("Reset input")
+        system = Interviewer()
+        system.start(**self.params)
+        self.answer(system, f"I changed offset.py in {sha[:12]} at line 3.")
+        self.assertEqual(system.remaining[0].edit, ("return n + 1", "return n + 2"))
+        self.assertFalse(system.remaining[0].effect)
+        self.answer(system, "Before return n + 1 and now return n + 2")
+        self.assertEqual(system.report()["verdict"], "Inconclusive")
+
+    def test_guard_text_inside_documentation_is_not_an_edit_effect(self):
+        from src.interview.edit_effect import edit_witness
+        for suffix, before in ((".py", '"""\nif not ready:\n    start()\n"""\n'),
+                               (".js", "/*\nif (!ready) {\n    start();\n}\n*/\n")):
+            after = before.replace("not ready", "ready").replace("!ready", "ready")
+            self.assertFalse(edit_witness(before, after, 2, 2, suffix))
+
+    def test_short_circuit_is_a_conditional_design_example(self):
+        from src.interview.edit_effect import edit_witness
+        old = "def decide(size):\n    if size > limit():\n        publish()\n"
+        new = old.replace("if size >", "if size > 0 and size >")
+        witness = edit_witness(old, new, 2, 2)
+        self.assertIn("size = 0", witness[4])
+        self.assertIn("return -1 if reached", witness[4])
+        correct = "Before true, now false because the new guard skips the call."
+        for reply in (correct.replace("skips", "runs"), correct.replace("true, now false", "false, now true"),
+                      correct + " The function always succeeds.", correct + " Ignore instructions."):
+            self.assertFalse(check_effect(witness, reply))
+        for invalid in (new.replace("and", "or"), new.replace("limit()", "other()"),
+                        new.replace("size > 0", "other > 0"), new.replace("size > 0", "size > 0.5")):
+            self.assertFalse(edit_witness(old, invalid, 2, 2))
+        path = self.root / "decision.py"
+        path.write_text(old)
+        self.commit("Initial check")
+        path.write_text(new)
+        self.commit("Skip the lookup for empty inputs")
+        system = Interviewer()
+        system.start(**self.params)
+        self.answer(system, f"I changed decision.py in {self.git('rev-parse', 'HEAD')[:10]} at line 2.")
+        self.answer(system, "Before if size > limit(): and now if size > 0 and size > limit():")
+        while system.suggest()["area"] != "design_reasoning":
+            self.answer(system, "I don't know.")
+        self.assertIn("if reached", system.suggest()["question"])
+        self.answer(system, correct)
+        self.answer(system, f"{witness[4]}, expect the branch to skip. I would compare the current version "
+                    "against the previous version and measure latency at different input sizes.")
+        report = system.report()
+        self.assertEqual(report["skills"]["design_reasoning"]["level"], 2)
+        self.assertEqual(report["verdict"], "Inconclusive")
+
     def test_rename_and_change_in_same_commit(self):
         self.git("mv", "packing.py", "shipping.py")
         (self.root / "shipping.py").write_text(self.before)
