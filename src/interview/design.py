@@ -79,14 +79,20 @@ def compatibility_tradeoff(witness, explanation):
     # The caller requirements are hypothetical. The only asserted results are
     # those independently computed for the same input in the two revisions.
     version = r"(?:guard|version|implementation|expression|design)"
-    return bool(re.fullmatch(
-        rf"(?:the )?(?:current|new) {version} (?:supports|helps|benefits) callers "
-        rf"(?:needing|who need|expecting|who expect) {re.escape(current)} "
-        rf"but (?:breaks|hurts|disadvantages) callers (?:needing|who need|expecting|who expect) "
-        rf"{re.escape(previous)}\. (?:i would|i'd) compare (?:the )?(?:current|new) {version} "
-        rf"(?:with|against|versus) (?:the )?(?:old|previous|prior) {version} "
-        r"and (?:benchmark|measure|profile) (?:latency|throughput|peak memory|allocations|bytes) "
-        r"at (?:varying|different|increasing) (?:input|workload|batch) sizes[.!]?", explanation))
+    new = rf"(?:the )?(?:current|new) {version}"
+    old = rf"(?:the )?(?:old|previous|prior) (?:{version}|one)"
+    callers = r"callers (?:needing|who need|expecting|who expect)"
+    benefit = rf"{callers} {re.escape(current)}"
+    cost = rf"{callers} {re.escape(previous)}"
+    claim, _, plan = explanation.partition(". ")
+    if not (re.fullmatch(rf"{new} (?:supports|helps|benefits) {benefit} "
+                         rf"but (?:breaks|hurts|disadvantages) {cost}", claim)
+            or re.fullmatch(rf"{benefit} benefit,? but {cost} lose out", claim)):
+        return False
+    compare = rf"compare {new} (?:with|against|versus) {old}"
+    measure = (r"(?:benchmark|measure|profile) (?:latency|throughput|peak memory|allocations|bytes) "
+               r"at (?:varying|different|increasing) (?:input|workload|batch) sizes")
+    return bool(re.fullmatch(rf"(?:i would|i'd) (?:{compare} and {measure}|{measure} and {compare})[.!]?", plan))
 
 
 def current_design_plan(subject, answer, code):

@@ -29,6 +29,13 @@ class DesignTests(unittest.TestCase):
         with prepare(GUARD_CASE, legacy=False) as base:
             for answer, expected in (
                     (TRADEOFF, 3),
+                    ("For n = 4, expect 9. Callers who need 9 benefit, but callers expecting 2 lose out. "
+                     "I'd measure latency at different batch sizes and compare the new version with the old one.", 3),
+                    ("For n = 4, expect 9. Callers who need 2 benefit, but callers expecting 9 lose out. "
+                     "I'd measure latency at different batch sizes and compare the new version with the old one.", None),
+                    ("For n = 4, expect 9. Callers who need 9 benefit, but callers expecting 2 lose out. "
+                     "I'd measure latency at different batch sizes and compare the new version with the old one. "
+                     "The new version always wins.", None),
                     (TRADEOFF.replace("needing 9", "needing 2"), None),
                     (TRADEOFF.replace("expecting 2", "expecting 9"), None),
                     (TRADEOFF.replace("previous guard", "current guard"), None),
