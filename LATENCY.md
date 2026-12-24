@@ -1,5 +1,23 @@
 # Offline Docker latency report
 
+## Default CPU runtime at 8507545
+
+The [latest measurements](doc/benchmarks/finale/latency.csv) cover the six organizer candidates in both modes with the shared job description and demo script. Each interview ran in its own container with networking disabled and read-only candidate data. All 12 interviews passed the harness and a second validation of their outputs. Both rankings passed. There were zero time limit violations. Two AI-only runs of candidate_01 returned identical replies.
+
+| Method | Maximum observed time |
+| --- | ---: |
+| start | 1.434684 s |
+| suggest | 2.333 ms |
+| asked | 2.729 ms |
+| record | 7.266 ms |
+| notes | 1.985 ms |
+| report | 1.944 ms |
+| rank | 0.785998 s |
+
+The offline rebuild reused dependency layers on WSL2 with Docker Engine 28.5.2. The legacy builder used the default stage from the root Dockerfile with the optional GPU stage omitted. All 28 runtime Python files matched their source hashes. The separate protocol check passed with a read-only container filesystem. These timings cover the CPU image. This run did not sample process memory or GPU usage.
+
+## Historical measurements at a3e6bf7
+
 [Per-candidate timings and memory measurements](doc/benchmarks/fresh-a3e6bf7/latency.csv) cover all six organizer candidates in copilot and AI-only modes with the shared job description and the organizer demo script. The demo script is separate from the [fresh repository interviews](doc/benchmarks/fresh-a3e6bf7/README.md).
 
 The submission uses the rules runtime by default. Both images passed 12 interviews and two rankings each, with zero harness violations. The table shows maxima across the 12 runs per image.

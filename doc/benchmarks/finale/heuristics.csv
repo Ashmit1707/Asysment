@@ -1,0 +1,19 @@
+source,rule,threshold_or_condition,observed_evidence,limitation
+src/interview/session.py,interview budget,10 turns including overrides,12 organizer runs passed,follow-ups compete with unseen areas
+src/interview/session.py,model deadline,17 seconds per record call,CPU record maximum 7.266 ms,optional model not timed in this run
+src/interview/ownership.py,personal attribution,explicit personal action without uncertainty or retraction,three developer claims located,phrasing can be missed
+src/interview/ownership.py,revision location,unique 7 to 40 hex prefix and surviving blamed edit,three developer edits matched,ambiguous files need clarification
+src/interview/ownership.py,edit search,up to eight possible surviving lines and 240 characters per side,rename tests passed,larger edits can lose specific credit
+src/interview/ownership.py,missing work,claimed named artifact absent from checkout,12 fabricated paths flagged,checkout may omit legitimate work
+src/interview/evaluation.py,patch recall,ordered before and after or named addition with direction,three developer recalls verified,recall alone gives no worked example
+src/interview/edit_effect.py,behavioral witness,distinguishing input and independently checked results,stale expression and documentation regressions passed,opaque behavior stays unverified
+src/intelligence/rework.py,history search,100 nonmerge commits and 60 witness attempts with 256000 byte source limit,three final projects used fallback questions,older or large changes may be missed
+src/interview/edit_effect.py,conditional comparison,integer input and stipulated call result with leading guard,h2 diagnostic earned design level 2,does not verify downstream outcomes
+src/interview/design.py,measurement plan,explicit prediction and comparison plus metric and varying workloads,0 of 21 final design credits,strict answer format
+src/interview/design.py,caller tradeoff,verified current and previous outcomes with competing caller needs,structured Requests diagnostic earned level 3,caller requirements are hypothetical
+src/assessment/report.py,understanding level 2,verified mechanism plus worked example or demonstrated explanation,all three developer cases reached level 1,unrelated examples cannot corroborate a revision
+src/assessment/report.py,Author,personal claim and same-line demonstration with revision or linked design support,0 of 6 intended authors in final split,high abstention
+src/assessment/report.py,Not Author,explicit project-wide disclaimer and confirmation,3 of 3 denials confirmed,partial denials remain unresolved
+src/assessment/report.py,design level 4,adaptation with reported comparison in common units or percentage,no final level 4 credit,self-reported measurements
+src/assessment/ranking.py,ranking weights,twice required plus preferred and three skill levels,48 of 48 stronger profiles ranked higher in organizer simulation,weights are design choices
+src/assessment/ranking.py,ranking order,Not Author last then total then Author then required then understanding then design then ID,two organizer rankings validated,ID breaks exact ties
