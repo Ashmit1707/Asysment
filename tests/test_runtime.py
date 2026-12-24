@@ -249,6 +249,34 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual([entry["candidate"] for entry in ordered], ["b", "a"])
         self.assertIn("unresolved", ordered[0]["reason"])
 
+    def test_ranking_mixed_verdicts_with_equal_evidence(self):
+        self.start()
+        self.answer(f"I changed inventory.py in {self.sha}.")
+        self.answer("quantity >= 17")
+        self.answer("yes")
+        report = self.system.report()
+        entries = [dict(candidate=key, report=dict(report, verdict=verdict)) for key, verdict in
+                   (("a", "Not Author"), ("b", "Inconclusive"), ("c", "Author"))]
+        ranked = self.system.rank(self.params["job_description"], entries[::-1])["ranking"]
+        self.assertEqual([entry["candidate"] for entry in ranked], ["c", "b", "a"])
+
+    def test_candidate_name_and_equivalent_wording_preserve_scores(self):
+        self.start()
+        path = Path(self.params["resume"]["text_path"])
+        projects = path.read_text()
+        results = []
+        for name, answer in (("Avery Morgan", "quantity >= 17"),
+                             ("Samira Rahman", "quantity >= 17"),
+                             ("Avery Morgan", "It runs when quantity is at least 17.")):
+            path.write_text(f"{name}\n\n{projects}")
+            self.system.start(**self.params)
+            self.answer(answer, "What condition governs quantity?")
+            self.answer("yes")
+            report = self.system.report()
+            self.assertTrue(report["skills"]["understanding"]["level"])
+            results.append((report["verdict"], {k: v["level"] for k, v in report["skills"].items()}))
+        self.assertEqual(results, [results[0]] * len(results))
+
     def test_disclaimer_requires_confirmation(self):
         self.start()
         self.answer("I did not build this project.")
@@ -295,10 +323,11 @@ class RuntimeTests(unittest.TestCase):
                              (1, "branch", "capacity > 39"))
 
     def test_unparenthesized_conditions(self):
-        for path in ("quota.go", "worker.rs"):
-            self.assertEqual(list(operations(path, "// if fuel > 10 {\nif fuel <= 3 {")),
-                             [(2, "branch", "fuel <= 3")])
-            self.assertFalse(list(operations(path, "if fuel <= 3 && ready {")))
+        for path, header, line in (("quota.go", "package main\nfunc run(fuel int, ready bool) {", 4),
+                                  ("worker.rs", "fn run(fuel: i32, ready: bool) {", 3)):
+            self.assertEqual(list(operations(path, header + "\n// if fuel > 10 {\nif fuel <= 3 {}\n}")),
+                             [(line, "branch", "fuel <= 3")])
+            self.assertFalse(list(operations(path, header + "\nif fuel <= 3 && ready {}\n}")))
         self.assertFalse(list(operations("echo.go", "s := `if fuel == 7 {`")))
         self.assertEqual(source_facts("demo", "worker.rs", "use std::io;")[0]["value"], "std::io")
 

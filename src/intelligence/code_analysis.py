@@ -4,6 +4,8 @@ from decimal import Decimal
 from pathlib import PurePosixPath
 import re
 
+from src.intelligence.brace_syntax import syntax_operations
+
 LANGUAGES = {".py": "Python", ".java": "Java", ".cpp": "C++", ".cc": "C++", ".hpp": "C++",
              ".js": "JavaScript", ".ts": "TypeScript", ".go": "Go", ".rs": "Rust"}
 TOPIC_PREFIXES = ("branch ", "flag ", "rate ", "filter ", "call ")
@@ -154,7 +156,11 @@ def operations(path, body):
                 if name and name not in ("print", "len", "str", "int", "super", "range"):
                     yield node.lineno, "call", name
         return
-    # Lexical hints for brace languages. Mask comments and string literals.
+    parsed = syntax_operations(PurePosixPath(path).suffix, body)
+    if parsed is not None:
+        yield from parsed
+        return
+    # Retain lexical hints when running directly without the optional grammars.
     stripped = re.sub(r"""/\*.*?\*/|//[^\n]*|\x60[^\x60]*\x60|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\\n])*'""",
                       lambda m: "\n" * m[0].count("\n"), body, flags=re.S)
     for n, line in enumerate(stripped.split("\n"), 1):

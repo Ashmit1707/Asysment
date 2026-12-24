@@ -25,6 +25,7 @@ class Probe:
     edit: tuple = ()
     operation: str = ""
     effect: tuple = ()
+    rework: dict | None = None
 
     def public(self):
         return dict(project=self.project, area=self.area, question=self.question,
@@ -165,8 +166,8 @@ def make_probes(projects):
             ref, sha = rework["evidence"][0], rework["text"].split()[1]
             design.append(Probe(name, "design_reasoning",
                 f"In {name}, commit {sha} replaced code at {' '.join(ref['path'].split())} line {ref['start_line']}. "
-                "What problem did that solve, and what alternative did you consider?",
-                "Ask about a decision recorded in the project history.", (ref,)))
+                "What problem did the change solve, what did it cost, and what alternative could work?",
+                "Ask about a decision recorded in the project history.", (ref,), rework=project.get("rework")))
         else:
             design.append(Probe(name, "design_reasoning",
                 f"In {name}, what would break first in {location} if the input grew tenfold?",

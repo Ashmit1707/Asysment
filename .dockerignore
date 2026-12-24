@@ -3,6 +3,7 @@
 !src/
 !src/**
 !requirements-gpu.txt
+!requirements-parser.txt
 !tools/
 tools/*
 !tools/fetch_model.py

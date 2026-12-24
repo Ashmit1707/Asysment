@@ -12,6 +12,7 @@ from src.interview.semantic import interpret
 from src.interview.context import getter_definition, measurement_plan, missing_delimiter, review_answer, source_window
 from src.interview.ownership import check_change, missing_artifacts
 from src.interview.edit_effect import assisted_effect, effect_question
+from src.interview.design import design_evidence
 from src.inference.local import configured
 
 LIMIT = 10
@@ -52,6 +53,7 @@ class Conversation:
         self.probes = make_probes(projects)
         for project in projects:
             project.pop("operation_choices", None)
+            project.pop("rework", None)
         self.remaining = self.probes.copy()
         self.turns = []
         self.pending = None
@@ -66,6 +68,8 @@ class Conversation:
         if self.pending or len(self.turns) >= LIMIT:
             raise ValueError("No turn available")
         proposed = self.remaining[0] if self.remaining else None
+        if proposed is None and self.mode == "ai_only":
+            raise ValueError("No turn available")
         if proposed and proposed.question == question:
             self.pending = self.remaining.pop(0)
         elif self.probes:
@@ -124,7 +128,19 @@ class Conversation:
                 code += "\nDefinition: " + getter[1][:200]
             if candidate_answer.strip():
                 support.append(dict(type="answer", turn=turn, quote=candidate_answer))
-            review, demonstrated = review_answer(probe, candidate_answer, support, code, self.model, status, getter)
+            # History questions use one bounded extraction, including on model abstention.
+            reviewer = None if probe.rework else self.model
+            review, demonstrated = review_answer(probe, candidate_answer, support, code, reviewer, status, getter)
+            if probe.rework and window and status == "unclear" and "independent technical" not in assessment:
+                spans = design_evidence(probe, candidate_answer, code, self.model, deadline)
+                if spans:
+                    commit = dict(type="commit", repo=probe.project, commit=probe.rework["commit"])
+                    refs.append(commit)
+                    review = dict(grade="correct", confidence="medium", model="design_extracted",
+                                  missing=None, evidence=refs + [
+                                      dict(type="answer", turn=turn, quote=span) for span in spans])
+                    status = "verified"
+                    assessment = "The explanation links the change to a benefit, a cost and an alternative."
             measured = (probe.area == "design_reasoning" and review["grade"] == "partial"
                         and measurement_plan(candidate_answer.casefold()))
             combined = (continuation and not probe.example and status == "verified"

@@ -3,10 +3,12 @@ import csv
 from copy import deepcopy
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
+from src.inference.local import load
 from tools.check_edit_controls import DATA, read
 from tools.unseen import Interviewer, parameters
 from tools.unseen_candidate import PROFILES, git, respond
@@ -27,7 +29,8 @@ def interview(system, root, cache, model, case, claim, profile):
             answer = claim["change_answer"]
             matched = len(trace)
         else:
-            answer = respond(root, model, cache, profile, public)
+            probe = system.remaining[0]
+            answer = respond(root, model, cache, profile, public, rework=None if probe.retry else probe.rework)
         system.asked(public["question"])
         result = system.record(answer)
         trace.append(dict(**public, answer=answer, assessment=result["assessment"],
@@ -53,6 +56,7 @@ def run(lab, output):
         claims = {(r["repo"], r["profile"]): r for r in csv.DictReader(stream)}
     cache = lab / "development-responses"
     cache.mkdir(exist_ok=True)
+    simulator = load(os.getenv("ASYSMENT_SIMULATOR_MODEL"))
     with TemporaryDirectory() as tmp, output.open("x", newline="") as stream:
         writer = None
         for case in read("development.csv"):
@@ -72,7 +76,7 @@ def run(lab, output):
                     system = deepcopy(prepared)
                     if mode == "gpu":
                         system.model = classifier
-                    report, row = interview(system, root, cache, classifier.model, case,
+                    report, row = interview(system, root, cache, (simulator or classifier).model, case,
                                             claims[repo, profile], profile)
                     reports.append(dict(candidate=profile, report=report))
                     rows[profile] = row

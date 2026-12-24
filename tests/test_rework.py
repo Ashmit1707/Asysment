@@ -17,6 +17,21 @@ class Rework(unittest.TestCase):
         found = latest_rework(repo({"a.py": BASE}, {"a.py": FIXED}, {"a.py": "import os\n" + FIXED}))
         self.assertEqual(found["line"], 5)
 
+    def test_replaced_line_survives_a_later_rename(self):
+        root = repo({"a.py": BASE}, {"a.py": FIXED},
+                    {"a.py": None, "renamed file.py": FIXED},
+                    {"renamed file.py": "import os\n" + FIXED})
+        found = latest_rework(root)
+        self.assertEqual((found["path"], found["line"]), ("renamed file.py", 5))
+        self.assertEqual((found["before"].strip(), found["after"].strip()),
+                         ("if i is not None:", "if isinstance(i, int):"))
+
+    def test_rename_and_replacement_in_one_commit(self):
+        root = repo({"a.py": BASE}, {"a.py": None, "b.py": FIXED})
+        found = latest_rework(root)
+        self.assertEqual((found["path"], found["line"]), ("b.py", 4))
+        self.assertEqual(found["anchor"].strip(), "if isinstance(i, int):")
+
     def test_ignores_initial_commit_and_pure_additions(self):
         self.assertIsNone(latest_rework(repo({"a.py": BASE})))
         self.assertIsNone(latest_rework(repo({"a.py": BASE}, {"a.py": BASE + "\nX = 1\n"})))

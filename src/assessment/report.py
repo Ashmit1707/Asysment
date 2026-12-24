@@ -133,6 +133,12 @@ def project_result(project, turns):
             reason = "The location matches history. Personal contribution still needs corroboration."
     elif denials:
         reason = "The scope of the disclaimed work remains unresolved."
+    # A reader can explain a trade-off. Only the independent checks above can corroborate ownership.
+    for turn in turns:
+        review = turn.get("review")
+        if (turn["probe"].rework and review and review["model"] == "design_extracted"
+                and grounded(review["evidence"])):
+            skills["design_reasoning"] = strongest([skills["design_reasoning"], score(3, review["evidence"])])
     if gaps:
         reason += " Not located in the supplied checkout: " + ", ".join(gaps) + "."
         evidence = unique(evidence, *(t["evidence"] for t in ownership if t.get("gaps")))

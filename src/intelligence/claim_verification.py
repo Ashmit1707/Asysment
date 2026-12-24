@@ -125,6 +125,8 @@ def prepare_project(repo, build, bullets, needs):
                  if hits else "No direct requirement match found. Ask about transferable skills.")
     project = dict(name=name, repo=name, build_status=build["status"], claims=claims,
                    overview=overview, relevance=relevance, statements=statements)
+    if rework:
+        project["rework"] = rework
     if "call" in chosen:
         target, anchor = chosen["call"]
         # Offer only names observed in the same file. Keep the target unmarked.

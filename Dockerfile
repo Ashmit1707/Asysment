@@ -3,6 +3,8 @@ FROM python:3.11.18-slim-trixie@sha256:7032841967d07aa3353905945dc186901c89b6b31
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1
+COPY requirements-parser.txt ./
+RUN python -m pip install --no-cache-dir -r requirements-parser.txt
 ENTRYPOINT ["python", "/app/main.py"]
 
 FROM base AS gpu
