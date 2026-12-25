@@ -55,7 +55,9 @@ class Rework(unittest.TestCase):
         after = before.replace("n > 4", "n >= 4")
         root = repo({"decision.py": before}, {"decision.py": after},
                     {"decision.py": after.replace("return 9", "return 11")})
-        self.assertIsNone(latest_rework(root, require_effect=True))
+        # The original boundary change no longer holds. Only the later return edit survives.
+        found = latest_rework(root, require_effect=True)
+        self.assertEqual((found["line"], found["witness"]), (3, ("decide", "n", 4, 9, 11, True)))
 
     def test_condition_only_rejects_equal_bounds_and_compound_or_unrelated_guards(self):
         before = "def handle(n):\n    if n > 6:\n        notify(n)\n"

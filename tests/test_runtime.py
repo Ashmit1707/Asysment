@@ -71,6 +71,11 @@ class RuntimeTests(unittest.TestCase):
         for answer, status in ((old + " -> " + new, "verified"), (new + " → " + old, "contradicted"),
                                (new, "unclear"), (old + " -> " + new + " or 2", "unclear")):
             self.assertEqual(check_edit((old, new), answer)[0], status)
+        for pair in (("return 3", "return 12"), ("limit = 3", "limit = 12")):
+            self.assertEqual(check_edit(pair, "3 -> 12")[0], "verified")
+            self.assertEqual(check_edit(pair, "12 -> 3")[0], "contradicted")
+            self.assertEqual(check_edit(pair, "3 -> 12 and now 5")[0], "unclear")
+        self.assertEqual(check_edit(("limit = 3", "count = 12"), "3 -> 12")[0], "unclear")
 
     def test_claim_redirects_to_a_different_changed_file(self):
         self.start()

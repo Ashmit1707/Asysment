@@ -59,6 +59,29 @@ def _const_value(node):
     return None
 
 
+def _integer_guard(test, parameters):
+    """Extract a bounded conjunction or disjunction on one integer parameter."""
+    if isinstance(test, ast.BoolOp):
+        if not isinstance(test.op, (ast.And, ast.Or)) or not 2 <= len(test.values) <= 8:
+            return None
+        parts, join = test.values, type(test.op)
+    else:
+        parts, join = [test], None
+    checks = []
+    for part in parts:
+        if not (isinstance(part, ast.Compare) and len(part.ops) == 1
+                and type(part.ops[0]) in COMPARISONS and isinstance(part.left, ast.Name)
+                and part.left.id in parameters and part.left.id == parts[0].left.id):
+            return None
+        bound = _const_value(part.comparators[0])
+        if type(bound) is not int:
+            return None
+        checks.append((type(part.ops[0]), bound))
+    if join is None:
+        return parts[0].left.id, *checks[0]
+    return parts[0].left.id, join, tuple(checks)
+
+
 def _python_guard_return(source, line):
     """Recognize a pure function containing one guard and two literal returns."""
     try:
@@ -78,41 +101,34 @@ def _python_guard_return(source, line):
         if len(function.body) == 1 and isinstance(function.body[0], ast.Return):
             ret = function.body[0]
             if ret.lineno == line and isinstance(ret.value, ast.IfExp):
-                test = ret.value.test
-                if (isinstance(test, ast.Compare) and len(test.ops) == 1 and
-                        type(test.ops[0]) in COMPARISONS and isinstance(test.left, ast.Name) and
-                        test.left.id in param_names):
-                    bound = _const_value(test.comparators[0])
-                    r1, r2 = _const_value(ret.value.body), _const_value(ret.value.orelse)
-                    if type(bound) is int and r1 is not None and r2 is not None:
-                        return function.name, test.left.id, type(test.ops[0]), bound, r1, r2
+                condition = _integer_guard(ret.value.test, param_names)
+                r1, r2 = _const_value(ret.value.body), _const_value(ret.value.orelse)
+                if condition and r1 is not None and r2 is not None:
+                    return function.name, *condition, r1, r2
             continue
         # Pattern 2: if guard + fallback (with or without else)
         if len(function.body) == 2:
             guard, fallback = function.body
-            if not isinstance(guard, ast.If) or guard.lineno != line or guard.orelse or len(guard.body) != 1:
+            if not isinstance(guard, ast.If) or guard.orelse or len(guard.body) != 1:
                 continue
         elif len(function.body) == 1 and isinstance(function.body[0], ast.If):
             guard = function.body[0]
-            if guard.lineno != line or len(guard.body) != 1 or len(guard.orelse) != 1:
+            if len(guard.body) != 1 or len(guard.orelse) != 1:
                 continue
             fallback = guard.orelse[0]
         else:
             continue
-        test = guard.test
-        if (not isinstance(test, ast.Compare) or len(test.ops) != 1 or
-                type(test.ops[0]) not in COMPARISONS or not isinstance(test.left, ast.Name) or
-                test.left.id not in param_names):
-            continue
-        bound = _const_value(test.comparators[0])
+        condition = _integer_guard(guard.test, param_names)
         result = guard.body[0]
-        if type(bound) is not int:
+        if not condition:
             continue
         if not (isinstance(result, ast.Return) and isinstance(fallback, ast.Return)):
             continue
+        if line not in (guard.lineno, result.lineno, fallback.lineno):
+            continue
         r1, r2 = _const_value(result.value), _const_value(fallback.value)
         if r1 is not None and r2 is not None:
-            return function.name, test.left.id, type(test.ops[0]), bound, r1, r2
+            return function.name, *condition, r1, r2
     return None
 
 
@@ -212,13 +228,28 @@ def guard_return(source, line, suffix=".py"):
 
 def effect_witness(before, after, old_line, new_line, suffix=".py"):
     old, new = guard_return(before, old_line, suffix), guard_return(after, new_line, suffix)
-    if not old or not new or old[:2] != new[:2] or old[4:] != new[4:]:
+    if not old or not new or old[:2] != new[:2]:
         return ()
-    for value in sorted({n + offset for n in (old[3], new[3]) for offset in (-1, 0, 1)}):
-        results = tuple(spec[4] if COMPARISONS[spec[2]](value, spec[3]) else spec[5]
-                        for spec in (old, new))
+    # Changes to a literal return are only attributable when the condition is unchanged.
+    if old[4:] != new[4:]:
+        if (suffix != ".py" or old[2:4] != new[2:4]
+                or sum(a != b for a, b in zip(old[4:], new[4:])) != 1
+                or not all(source.splitlines()[line - 1].strip().startswith("return ")
+                           for source, line in ((before, old_line), (after, new_line)))):
+            return ()
+    if type(old[4]) is not type(old[5]) or any(type(a) is not type(b) for a, b in zip(old[4:], new[4:])):
+        return ()
+
+    def checks(spec):
+        return spec[3] if spec[2] in (ast.And, ast.Or) else ((spec[2], spec[3]),)
+
+    bounds = {bound for spec in (old, new) for _, bound in checks(spec)}
+    for value in sorted({n + offset for n in bounds for offset in (-1, 0, 1)}):
+        active = [(any if spec[2] is ast.Or else all)(COMPARISONS[op](value, bound)
+                  for op, bound in checks(spec)) for spec in (old, new)]
+        results = tuple(spec[4] if passed else spec[5] for spec, passed in zip((old, new), active))
         if results[0] != results[1]:
-            return old[0], old[1], value, *results, COMPARISONS[new[2]](value, new[3])
+            return old[0], old[1], value, *results, active[1]
     return ()
 
 
@@ -258,12 +289,23 @@ def _single_expr_return(source, line, suffix):
             args = function.args
             if len(args.args) != 1 or args.posonlyargs or args.kwonlyargs or args.vararg or args.kwarg:
                 continue
-            if len(function.body) != 1 or not isinstance(function.body[0], ast.Return):
+            if not 1 <= len(function.body) <= 2 or not isinstance(function.body[-1], ast.Return):
                 continue
-            ret = function.body[0]
-            if ret.lineno != line or ret.value is None:
+            ret = function.body[-1]
+            if ret.value is None or line not in (ret.lineno, function.body[0].lineno):
                 continue
-            return function.name, args.args[0].arg, ret.value
+            var = args.args[0].arg
+            constants = {}
+            if len(function.body) == 2:
+                assignment = function.body[0]
+                if not (isinstance(assignment, ast.Assign) and len(assignment.targets) == 1
+                        and isinstance(assignment.targets[0], ast.Name) and assignment.targets[0].id != var):
+                    continue
+                value = _const_value(assignment.value)
+                if type(value) is not int or abs(value) > 10**6:
+                    continue
+                constants[assignment.targets[0].id] = value
+            return function.name, var, line == ret.lineno, constants, ret.value
         return None
     if suffix in BRACE_SUFFIXES:
         parsed = _brace_function_at(source, line)
@@ -282,22 +324,27 @@ def _single_expr_return(source, line, suffix):
         used = {n.id for n in ast.walk(expr_ast) if isinstance(n, ast.Name)}
         if len(used) != 1 or not used <= param_tokens:
             return None
-        return func_name, next(iter(used)), expr_ast
+        return func_name, next(iter(used)), True, {}, expr_ast
     return None
 
 
 def _expr_return_witness(before, after, old_line, new_line, suffix):
     old = _single_expr_return(before, old_line, suffix)
     new = _single_expr_return(after, new_line, suffix)
-    if not old or not new or old[:2] != new[:2]:
+    if not old or not new or old[:3] != new[:3]:
         return ()
-    func_name, var, old_ast = old
-    _, _, new_ast = new
+    func_name, var, return_line, old_constants, old_ast = old
+    _, _, _, new_constants, new_ast = new
+    if return_line:
+        if old_constants != new_constants:
+            return ()
+    elif old_constants.keys() != new_constants.keys() or ast.dump(old_ast) != ast.dump(new_ast):
+        return ()
     for value in (0, 1, 2, -1, 5):
         try:
-            old_val = _eval_pure_int_expr(old_ast, {var: value})
-            new_val = _eval_pure_int_expr(new_ast, {var: value})
-        except ValueError:
+            old_val = _eval_pure_int_expr(old_ast, {**old_constants, var: value})
+            new_val = _eval_pure_int_expr(new_ast, {**new_constants, var: value})
+        except (ValueError, RecursionError):
             continue
         if old_val != new_val:
             return ("expr_return", func_name, var, value, old_val, new_val)
@@ -431,7 +478,8 @@ def effect_question(project, path, line, witness, *, personal=True):
         kind = "boolean " if type(old) is bool else ""
         return (f"{project} ({path}): For integer {variable} = {value}, "
                 f"what {kind}did {function} return before {edit} and what does it return now? "
-                "Explain whether the guard now passes or fails.")
+                "Give both results and whether the guard now passes or fails. "
+                "You can use ‘Before <result>, now <result> because the guard <passes/fails>.’")
     return ""
 
 
@@ -471,7 +519,7 @@ def _check_expr_return_effect(witness, answer):
         r"(?:before|previously|originally|used to) (?:it )?(?:return(?:ed|s)? )?(-?\d+)"
         r"[,;.]? (?:and |but )?(?:after|now|currently) (?:it )?(?:return(?:ed|s)? )?(-?\d+)"
         r"[,;]? because (?:the )?(?:expression|operation|calculation|return value|constant|offset|factor|multiplier) "
-        r"(?:was |is |now )?(?:changed|updated|increased|decreased|shifted|multiplied|added|subtracted)[^.!?]*",
+        r"(?:was |is |now )?(?:changed|updated|increased|decreased|shifted|multiplied|added|subtracted)",
         text,
     )
     if not match:

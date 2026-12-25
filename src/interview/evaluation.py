@@ -147,6 +147,14 @@ def check_edit(edit, answer):
     if UNCERTAIN.search(re.sub(r"\binstead of\b", "", answer, flags=re.I)):
         return unclear
     before, after = edit
+    # A literal-only edit can be described by its two values when the target is identical.
+    old, new = (re.fullmatch(r"(return\s+|[A-Za-z_]\w*\s*=\s*)(-?\d+)", part) for part in edit)
+    if old and new and old[1] == new[1]:
+        pair = re.split(r"\s*(?:->|→)\s*", answer.strip())
+        if pair == [old[2], new[2]]:
+            return "verified", "Both literal values match the cited replacement."
+        if pair == [new[2], old[2]]:
+            return "contradicted", "The order of the two values is reversed relative to the parent diff."
     # A full old -> new pair is unambiguous even when one line contains the other.
     if before in after or after in before:
         pair = re.split(r"\s*(?:->|→)\s*", answer.strip())
