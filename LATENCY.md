@@ -1,8 +1,12 @@
 # Offline Docker latency report
 
+## Default CPU runtime at e715828
+
+The [latest offline run](doc/benchmarks/effects/latency.csv) matched all 28 Python file hashes and passed the seven protocol methods, 12 organizer interviews, two rankings and repeatability check. No latency limits were exceeded. The maximum start time was 1.312249 s, and ranking took at most 0.797606 s. Maximum times in milliseconds were 2.155 for suggest, 2.374 for asked, 7.209 for record, 1.721 for notes and 2.095 for report.
+
 ## Default CPU runtime at ec6e631
 
-The [latest CPU measurements](doc/benchmarks/day4/latency.csv) cover the six organizer candidates in both modes. The offline image matched all 28 runtime Python files. Seven protocol methods, 12 interviews, two rankings and repeatability passed with zero latency violations. Maximum start time was 1.476762 s and ranking took at most 0.813293 s. The slowest suggestion took 2.493 ms. Maxima for asked, record, notes and report were 1.743, 8.179, 2.470 and 2.047 ms respectively.
+The [earlier CPU measurements](doc/benchmarks/day4/latency.csv) cover the six organizer candidates in both modes. The offline image matched all 28 runtime Python files. Seven protocol methods, 12 interviews, two rankings and repeatability passed with zero latency violations. Maximum start time was 1.476762 s and ranking took at most 0.813293 s. The slowest suggestion took 2.493 ms. Maxima for asked, record, notes and report were 1.743, 8.179, 2.470 and 2.047 ms respectively.
 
 The [separate T4 evaluation](doc/benchmarks/day4/README.md) compared the two graders. Its notebook log contains no per-method latency or peak memory measurements. The CPU figures above come from the offline Docker harness.
 

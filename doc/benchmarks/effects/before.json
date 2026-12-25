@@ -1,0 +1,68 @@
+[
+  {
+    "case": "dock_window",
+    "recall": "unclear",
+    "asked": false,
+    "input_match": false,
+    "verdicts": {
+      "effect": "Inconclusive",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive"
+    }
+  },
+  {
+    "case": "parcel_limit",
+    "recall": "unclear",
+    "asked": false,
+    "input_match": false,
+    "verdicts": {
+      "effect": "Inconclusive",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive"
+    }
+  },
+  {
+    "case": "tray_capacity",
+    "recall": "unclear",
+    "asked": false,
+    "input_match": false,
+    "verdicts": {
+      "effect": "Inconclusive",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive"
+    }
+  },
+  {
+    "case": "empty_queue",
+    "recall": "unclear",
+    "asked": false,
+    "input_match": false,
+    "verdicts": {
+      "effect": "Inconclusive",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive"
+    }
+  },
+  {
+    "case": "remote_quote",
+    "recall": "unclear",
+    "asked": false,
+    "input_match": false,
+    "verdicts": {
+      "effect": "Inconclusive",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive"
+    }
+  },
+  {
+    "case": "session_credit",
+    "recall": "unclear",
+    "asked": false,
+    "input_match": false,
+    "verdicts": {
+      "effect": "Inconclusive",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive"
+    }
+  }
+]
