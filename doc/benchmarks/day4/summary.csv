@@ -1,0 +1,73 @@
+repo,mode,profile,verdict,ownership,understanding,design_reasoning,rank
+python-rapidjson/python-rapidjson,rules,developer,Inconclusive,1,1,,2
+python-rapidjson/python-rapidjson,rules,assisted,Inconclusive,1,1,,1
+python-rapidjson/python-rapidjson,rules,reader,Inconclusive,,,,5
+python-rapidjson/python-rapidjson,rules,fabricated,Inconclusive,,,,4
+python-rapidjson/python-rapidjson,rules,incorrect,Inconclusive,1,1,,3
+python-rapidjson/python-rapidjson,rules,denial,Not Author,,,,6
+python-rapidjson/python-rapidjson,gpu,developer,Inconclusive,1,1,,2
+python-rapidjson/python-rapidjson,gpu,assisted,Inconclusive,1,1,,1
+python-rapidjson/python-rapidjson,gpu,reader,Inconclusive,,,,5
+python-rapidjson/python-rapidjson,gpu,fabricated,Inconclusive,,,,4
+python-rapidjson/python-rapidjson,gpu,incorrect,Inconclusive,1,1,,3
+python-rapidjson/python-rapidjson,gpu,denial,Not Author,,,,6
+simplejson/simplejson,rules,developer,Inconclusive,1,1,,2
+simplejson/simplejson,rules,assisted,Inconclusive,1,1,,1
+simplejson/simplejson,rules,reader,Inconclusive,,,,5
+simplejson/simplejson,rules,fabricated,Inconclusive,,,,4
+simplejson/simplejson,rules,incorrect,Inconclusive,1,1,,3
+simplejson/simplejson,rules,denial,Not Author,,,,6
+simplejson/simplejson,gpu,developer,Inconclusive,1,1,,2
+simplejson/simplejson,gpu,assisted,Inconclusive,1,1,,1
+simplejson/simplejson,gpu,reader,Inconclusive,,,,5
+simplejson/simplejson,gpu,fabricated,Inconclusive,,,,4
+simplejson/simplejson,gpu,incorrect,Inconclusive,1,1,,3
+simplejson/simplejson,gpu,denial,Not Author,,,,6
+jazzband/tablib,rules,developer,Inconclusive,1,1,,2
+jazzband/tablib,rules,assisted,Inconclusive,1,1,,1
+jazzband/tablib,rules,reader,Inconclusive,,,,5
+jazzband/tablib,rules,fabricated,Inconclusive,,,,4
+jazzband/tablib,rules,incorrect,Inconclusive,1,1,,3
+jazzband/tablib,rules,denial,Not Author,,,,6
+jazzband/tablib,gpu,developer,Inconclusive,1,1,,2
+jazzband/tablib,gpu,assisted,Inconclusive,1,1,,1
+jazzband/tablib,gpu,reader,Inconclusive,,,,5
+jazzband/tablib,gpu,fabricated,Inconclusive,,,,4
+jazzband/tablib,gpu,incorrect,Inconclusive,1,1,,3
+jazzband/tablib,gpu,denial,Not Author,,,,6
+python-cmd2/cmd2,rules,developer,Inconclusive,1,1,,2
+python-cmd2/cmd2,rules,assisted,Inconclusive,1,1,,1
+python-cmd2/cmd2,rules,reader,Inconclusive,,,,5
+python-cmd2/cmd2,rules,fabricated,Inconclusive,,,,4
+python-cmd2/cmd2,rules,incorrect,Inconclusive,1,1,,3
+python-cmd2/cmd2,rules,denial,Not Author,,,,6
+python-cmd2/cmd2,gpu,developer,Inconclusive,1,1,,2
+python-cmd2/cmd2,gpu,assisted,Inconclusive,1,1,,1
+python-cmd2/cmd2,gpu,reader,Inconclusive,,,,5
+python-cmd2/cmd2,gpu,fabricated,Inconclusive,,,,4
+python-cmd2/cmd2,gpu,incorrect,Inconclusive,1,1,,3
+python-cmd2/cmd2,gpu,denial,Not Author,,,,6
+python-hyper/hyperframe,rules,developer,Inconclusive,,,,2
+python-hyper/hyperframe,rules,assisted,Inconclusive,,,,1
+python-hyper/hyperframe,rules,reader,Inconclusive,,,,5
+python-hyper/hyperframe,rules,fabricated,Inconclusive,,,,3
+python-hyper/hyperframe,rules,incorrect,Inconclusive,,,,4
+python-hyper/hyperframe,rules,denial,Not Author,,,,6
+python-hyper/hyperframe,gpu,developer,Inconclusive,,,,2
+python-hyper/hyperframe,gpu,assisted,Inconclusive,,,,1
+python-hyper/hyperframe,gpu,reader,Inconclusive,,,,5
+python-hyper/hyperframe,gpu,fabricated,Inconclusive,,,,3
+python-hyper/hyperframe,gpu,incorrect,Inconclusive,,,,4
+python-hyper/hyperframe,gpu,denial,Not Author,,,,6
+python-trio/outcome,rules,developer,Inconclusive,1,1,,2
+python-trio/outcome,rules,assisted,Inconclusive,1,1,,1
+python-trio/outcome,rules,reader,Inconclusive,,,,5
+python-trio/outcome,rules,fabricated,Inconclusive,,,,4
+python-trio/outcome,rules,incorrect,Inconclusive,1,1,,3
+python-trio/outcome,rules,denial,Not Author,,,,6
+python-trio/outcome,gpu,developer,Inconclusive,1,1,,2
+python-trio/outcome,gpu,assisted,Inconclusive,1,1,,1
+python-trio/outcome,gpu,reader,Inconclusive,,,,5
+python-trio/outcome,gpu,fabricated,Inconclusive,,,,4
+python-trio/outcome,gpu,incorrect,Inconclusive,1,1,,3
+python-trio/outcome,gpu,denial,Not Author,,,,6
