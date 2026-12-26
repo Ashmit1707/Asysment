@@ -13,3 +13,5 @@ The coordinator uses GPT-6.2 Sol at medium reasoning for implementation, AST and
 Use at most one subagent at a time. Give it a concrete deliverable and the minimum relevant context. Close the subagent after collecting its result. Keep short tasks with the coordinator to save quota. If named roles are unavailable but model overrides are supported, use GPT-6.3 Astra at high, GPT-6.2 Sol at low, or GPT-6 Luna at medium for the corresponding role. If delegation is unavailable, continue with the active model.
 
 Run focused CPU-only checks serially on the laptop. Use Kaggle for heavy GPU runs. Submit each planned run once and report its link and version. The user checks status on the site and tells you when to download the results.
+
+For new Kaggle tests use Qwen2.5 14B Instruct Q4_K_M for grading and candidate simulation. Use the dataset and first shard configured in `tools/kaggle_dev.py` and verify all three shards through `src/inference/local.py`. Preserve the existing Day 5 version 1 run and its frozen inputs.

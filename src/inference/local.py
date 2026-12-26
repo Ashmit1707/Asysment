@@ -16,16 +16,31 @@ MODELS = {
             "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"),
 }
 QWEN_7B_SHA256 = "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423"
+# Qwen/Qwen2.5-14B-Instruct-GGUF at b466e1f8c07172155743e8e1307507d8a4f91fbd.
+QWEN_14B_SHARDS = {
+    "qwen2.5-14b-instruct-q4_k_m-00001-of-00003.gguf": "a09ea5e7b1eafb1b30b241726c3cc3c905c96f14ad41e246ffa5f44e53904f68",
+    "qwen2.5-14b-instruct-q4_k_m-00002-of-00003.gguf": "21b9457d079680d284e90ef69607c4b2d8ef64a09d4729cb7b5e1357bdba41ae",
+    "qwen2.5-14b-instruct-q4_k_m-00003-of-00003.gguf": "c8d37006760a387a35216e070e6664d7da927f10be8eb870fef2e3d4833d9976",
+}
+QWEN_14B_FIRST = next(iter(QWEN_14B_SHARDS))
 
 
 @lru_cache(maxsize=1)
 def load(path):
     if not path:
         return None
-    with open(path, "rb") as file:
-        digest = hashlib.file_digest(file, "sha256").hexdigest()
-    if digest != QWEN_7B_SHA256 and digest not in {sha for _, sha in MODELS.values()}:
-        raise ValueError("Unrecognized or incomplete local GGUF file")
+    model_path = Path(path)
+    if model_path.name == QWEN_14B_FIRST:
+        # llama.cpp discovers the other shards beside the first file.
+        for name, expected in QWEN_14B_SHARDS.items():
+            with model_path.with_name(name).open("rb") as file:
+                if hashlib.file_digest(file, "sha256").hexdigest() != expected:
+                    raise ValueError(f"GGUF checksum mismatch for {name}")
+    else:
+        with model_path.open("rb") as file:
+            digest = hashlib.file_digest(file, "sha256").hexdigest()
+        if digest != QWEN_7B_SHA256 and digest not in {sha for _, sha in MODELS.values()}:
+            raise ValueError("Unrecognized or incomplete local GGUF file")
     libs = Path(sysconfig.get_path("purelib")) / "nvidia"
     for library in ("cuda_runtime/lib/libcudart.so.12", "cublas/lib/libcublasLt.so.12",
                     "cublas/lib/libcublas.so.12"):

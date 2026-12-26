@@ -167,7 +167,7 @@ class Conversation:
             review = dict(grade="correct" if demonstrated else "insufficient",
                           confidence="high" if demonstrated else "low",
                           model="effect_extracted" if extracted else None,
-                          missing=None if demonstrated else "Explain both return values and the guard.",
+                          missing=None if demonstrated else "Explain what happens before and after the edit for this input.",
                           evidence=refs + ([dict(type="answer", turn=turn, quote=candidate_answer)]
                                            if candidate_answer.strip() else []))
         elif probe.area != "ownership":
@@ -230,8 +230,8 @@ class Conversation:
                 topic, edit, witness, named_path = topics[0]
                 if topic or edit:
                     ref = refs[0]
-                    if witness and witness[-1] == "short_circuit":
-                        # A conditional example can support design reasoning only. Prefer
+                    if witness and witness[-1] in ("short_circuit", "comparison_change"):
+                        # A condition alone can support design reasoning only. Prefer
                         # the claimed location over an unrelated current-code question.
                         for i, planned in enumerate(self.remaining):
                             if (planned.project == probe.project and planned.area == "design_reasoning"

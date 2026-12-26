@@ -4,7 +4,7 @@ import re
 from time import monotonic
 
 from src.interview.context import measurement_plan
-from src.interview.edit_effect import INJECTION_OR_UNCERTAIN, unique_object
+from src.interview.edit_effect import INJECTION_OR_UNCERTAIN, effect_inputs, unique_object
 from src.interview.semantic import SMALL
 from src.interview.questions import edit_symbols
 
@@ -49,14 +49,16 @@ def regression_case(witness):
     if witness[0] == "bool_guard":
         return witness[4], "the branch to run" if witness[6] else "the branch to skip"
     if witness[0] == "expr_return":
-        _, _, variable, value, _, after = witness
+        _, _, variable, value, _, after = witness[:6]
     else:
-        _, variable, value, _, after, _ = witness
-    return f"For {variable} = {value}", str(after).lower()
+        _, variable, value, _, after, _ = witness[:6]
+    return f"For {effect_inputs(variable, value)}", str(after).lower()
 
 
 def regression_level(witness, answer):
     """Score the predicted result and comparison, with extra credit for a verified trade-off."""
+    if witness[0] not in ("bool_guard", "expr_return") and type(witness[3]) is str:
+        return None
     if len(answer) > 512 or INJECTION_OR_UNCERTAIN.search(answer):
         return None
     case, expected = regression_case(witness)

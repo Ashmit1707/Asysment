@@ -1,0 +1,218 @@
+[
+  {
+    "case": "ticket_total",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": false,
+    "seconds": 0.0007293990000221129,
+    "question": "Example (sample.py): For integer tickets = 4, what did total return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "ticket_total",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": false,
+    "seconds": 3.8713999998662985e-05,
+    "question": "Example (sample.py): For integer tickets = 4, what did total return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "ticket_total",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 0.0002245839999943655,
+    "question": "Example (sample.py): For integer tickets = 4, what did total return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "ticket_total",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 3.4760000005462643e-05,
+    "question": "Example (sample.py): For integer tickets = 4, what did total return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "stock_band",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 0.001131696000015836,
+    "question": "Example (sample.py): For integers rows = 6 and width = 3, what did band return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "stock_band",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 5.1731000013433004e-05,
+    "question": "Example (sample.py): For integers rows = 6 and width = 3, what did band return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "stock_band",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 3.5045000004174653e-05,
+    "question": "Example (sample.py): For integers rows = 6 and width = 3, what did band return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "stock_band",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 4.174899999043191e-05,
+    "question": "Example (sample.py): For integers rows = 6 and width = 3, what did band return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "rush_fee",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": false,
+    "seconds": 0.00014814699997600655,
+    "question": "Example (sample.py): For integers distance = 10 and weight = 8, what did fee return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "rush_fee",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": false,
+    "seconds": 2.607999999781896e-05,
+    "question": "Example (sample.py): For integers distance = 10 and weight = 8, what did fee return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "rush_fee",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 0.00019192300001691365,
+    "question": "Example (sample.py): For integers distance = 10 and weight = 8, what did fee return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "rush_fee",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 3.706800001168631e-05,
+    "question": "Example (sample.py): For integers distance = 10 and weight = 8, what did fee return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "queue_status",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 0.00018978099998889775,
+    "question": "Example (sample.py): For integer count = 4, what string did state return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before \"<result>\", now \"<result>\" because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "queue_status",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 1.4679000003070541e-05,
+    "question": "Example (sample.py): For integer count = 4, what string did state return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before \"<result>\", now \"<result>\" because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "queue_status",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 1.127300001257936e-05,
+    "question": "Example (sample.py): For integer count = 4, what string did state return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before \"<result>\", now \"<result>\" because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "queue_status",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 1.2930000025335175e-05,
+    "question": "Example (sample.py): For integer count = 4, what string did state return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before \"<result>\", now \"<result>\" because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "batch_limit",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 0.00037205900000003567,
+    "question": "Example (sample.py): For integer batches = 4, what did cap return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "batch_limit",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 3.4302999978308435e-05,
+    "question": "Example (sample.py): For integer batches = 4, what did cap return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "batch_limit",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 2.8114000002688044e-05,
+    "question": "Example (sample.py): For integer batches = 4, what did cap return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "batch_limit",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 3.233300000715644e-05,
+    "question": "Example (sample.py): For integer batches = 4, what did cap return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "idle_timeout",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": false,
+    "seconds": 0.002815504000011515,
+    "question": "Example (sample.py): For integer active = 0, what did timeout return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "idle_timeout",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": false,
+    "seconds": 6.352599999104314e-05,
+    "question": "Example (sample.py): For integer active = 0, what did timeout return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "idle_timeout",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 0.0002448399999934736,
+    "question": "Example (sample.py): For integer active = 0, what did timeout return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "idle_timeout",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 5.192099999362654e-05,
+    "question": "Example (sample.py): For integer active = 0, what did timeout return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  }
+]

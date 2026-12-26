@@ -1,0 +1,73 @@
+repo,mode,profile,verdict,expected,seconds,effect_asked,effect_verified,ownership,understanding,design_reasoning,rank
+python-humanize/humanize,rules,developer,Inconclusive,Author,0.0751710329999753,False,False,1,1,,2
+python-humanize/humanize,rules,assisted,Inconclusive,Author,0.06489913700002603,False,False,1,1,,1
+python-humanize/humanize,rules,reader,Inconclusive,Inconclusive,0.005248273999995945,False,False,,,,5
+python-humanize/humanize,rules,fabricated,Inconclusive,Inconclusive,0.07222735100000932,False,False,,,,4
+python-humanize/humanize,rules,incorrect,Inconclusive,Inconclusive,0.09528781899999217,False,False,1,1,,3
+python-humanize/humanize,rules,denial,Not Author,Not Author,0.007540809000005311,False,False,,,,6
+python-humanize/humanize,gpu,developer,Inconclusive,Author,1.9055362379999963,False,False,1,1,,2
+python-humanize/humanize,gpu,assisted,Inconclusive,Author,1.6277181140000039,False,False,1,1,,1
+python-humanize/humanize,gpu,reader,Inconclusive,Inconclusive,1.592593187999995,False,False,,,,5
+python-humanize/humanize,gpu,fabricated,Inconclusive,Inconclusive,1.6410637909999934,False,False,,,,4
+python-humanize/humanize,gpu,incorrect,Inconclusive,Inconclusive,1.6903249509999796,False,False,1,1,,3
+python-humanize/humanize,gpu,denial,Not Author,Not Author,1.5889916990000188,False,False,,,,6
+arrow-py/arrow,rules,developer,Inconclusive,Author,0.14150544200001036,False,False,1,1,,2
+arrow-py/arrow,rules,assisted,Inconclusive,Author,0.14258199500000046,False,False,1,1,,1
+arrow-py/arrow,rules,reader,Inconclusive,Inconclusive,0.0054765920000079404,False,False,,,,5
+arrow-py/arrow,rules,fabricated,Inconclusive,Inconclusive,0.1315463130000012,False,False,,,,4
+arrow-py/arrow,rules,incorrect,Inconclusive,Inconclusive,0.14133039500001132,False,False,1,1,,3
+arrow-py/arrow,rules,denial,Not Author,Not Author,0.005003203000001122,False,False,,,,6
+arrow-py/arrow,gpu,developer,Inconclusive,Author,1.8694002720000071,False,False,1,1,,2
+arrow-py/arrow,gpu,assisted,Inconclusive,Author,1.78861292900001,False,False,1,1,,1
+arrow-py/arrow,gpu,reader,Inconclusive,Inconclusive,1.6436873830000138,False,False,,,,5
+arrow-py/arrow,gpu,fabricated,Inconclusive,Inconclusive,1.78576115300001,False,False,,,,4
+arrow-py/arrow,gpu,incorrect,Inconclusive,Inconclusive,1.7843930279999825,False,False,1,1,,3
+arrow-py/arrow,gpu,denial,Not Author,Not Author,1.6563479620000123,False,False,,,,6
+python-hyper/h2,rules,developer,Inconclusive,Author,0.075521775999988,False,False,1,1,,2
+python-hyper/h2,rules,assisted,Inconclusive,Author,0.07259950899998557,False,False,1,1,,1
+python-hyper/h2,rules,reader,Inconclusive,Inconclusive,0.004703833999997187,False,False,,,,5
+python-hyper/h2,rules,fabricated,Inconclusive,Inconclusive,0.08300670399998467,False,False,,,,4
+python-hyper/h2,rules,incorrect,Inconclusive,Inconclusive,0.07116494100000637,False,False,1,1,,3
+python-hyper/h2,rules,denial,Not Author,Not Author,0.005091198999991775,False,False,,,,6
+python-hyper/h2,gpu,developer,Inconclusive,Author,1.6459848580000198,False,False,1,1,,2
+python-hyper/h2,gpu,assisted,Inconclusive,Author,1.6726931960000115,False,False,1,1,,1
+python-hyper/h2,gpu,reader,Inconclusive,Inconclusive,1.5918795910000085,False,False,,,,5
+python-hyper/h2,gpu,fabricated,Inconclusive,Inconclusive,1.677567436000004,False,False,,,,4
+python-hyper/h2,gpu,incorrect,Inconclusive,Inconclusive,1.6665444200000081,False,False,1,1,,3
+python-hyper/h2,gpu,denial,Not Author,Not Author,1.5951240109999958,False,False,,,,6
+python-poetry/tomlkit,rules,developer,Inconclusive,Author,0.29748187899997447,False,False,1,,,2
+python-poetry/tomlkit,rules,assisted,Inconclusive,Author,0.3062527740000007,False,False,1,,,1
+python-poetry/tomlkit,rules,reader,Inconclusive,Inconclusive,0.00460146599999689,False,False,,,,5
+python-poetry/tomlkit,rules,fabricated,Inconclusive,Inconclusive,0.3074789380000027,False,False,,,,4
+python-poetry/tomlkit,rules,incorrect,Inconclusive,Inconclusive,0.29619873400000074,False,False,1,,,3
+python-poetry/tomlkit,rules,denial,Not Author,Not Author,0.005049751999990804,False,False,,,,6
+python-poetry/tomlkit,gpu,developer,Inconclusive,Author,1.697472141999981,False,False,1,,,2
+python-poetry/tomlkit,gpu,assisted,Inconclusive,Author,1.4685682570000154,False,False,1,,,1
+python-poetry/tomlkit,gpu,reader,Inconclusive,Inconclusive,1.5237683070000116,False,False,,,,5
+python-poetry/tomlkit,gpu,fabricated,Inconclusive,Inconclusive,1.958332332999987,False,False,,,,4
+python-poetry/tomlkit,gpu,incorrect,Inconclusive,Inconclusive,1.6005358660000013,False,False,1,,,3
+python-poetry/tomlkit,gpu,denial,Not Author,Not Author,1.553034174000004,False,False,,,,6
+python-pendulum/pendulum,rules,developer,Inconclusive,Author,0.04460714600000415,False,False,1,1,,2
+python-pendulum/pendulum,rules,assisted,Inconclusive,Author,0.045573353000008865,False,False,1,1,,1
+python-pendulum/pendulum,rules,reader,Inconclusive,Inconclusive,0.006371412000021337,False,False,,,,5
+python-pendulum/pendulum,rules,fabricated,Inconclusive,Inconclusive,0.03972414600002594,False,False,,,,4
+python-pendulum/pendulum,rules,incorrect,Inconclusive,Inconclusive,0.04248307900002146,False,False,1,1,,3
+python-pendulum/pendulum,rules,denial,Not Author,Not Author,0.006930585000020528,False,False,,,,6
+python-pendulum/pendulum,gpu,developer,Inconclusive,Author,1.7496791349999796,False,False,1,1,,2
+python-pendulum/pendulum,gpu,assisted,Inconclusive,Author,1.7319066369999803,False,False,1,1,,1
+python-pendulum/pendulum,gpu,reader,Inconclusive,Inconclusive,1.6287521090000041,False,False,,,,5
+python-pendulum/pendulum,gpu,fabricated,Inconclusive,Inconclusive,1.7386770010000419,False,False,,,,4
+python-pendulum/pendulum,gpu,incorrect,Inconclusive,Inconclusive,1.661775836000004,False,False,1,1,,3
+python-pendulum/pendulum,gpu,denial,Not Author,Not Author,1.6475534610000295,False,False,,,,6
+python-jsonschema/jsonschema,rules,developer,Inconclusive,Author,0.08433508899997832,False,False,1,,,2
+python-jsonschema/jsonschema,rules,assisted,Inconclusive,Author,0.07049209299998438,False,False,1,,,1
+python-jsonschema/jsonschema,rules,reader,Inconclusive,Inconclusive,0.003664861999993718,False,False,,,,5
+python-jsonschema/jsonschema,rules,fabricated,Inconclusive,Inconclusive,0.06758219499999996,False,False,,,,4
+python-jsonschema/jsonschema,rules,incorrect,Inconclusive,Inconclusive,0.08215356100004101,False,False,1,,,3
+python-jsonschema/jsonschema,rules,denial,Not Author,Not Author,0.0037588640000194573,False,False,,,,6
+python-jsonschema/jsonschema,gpu,developer,Inconclusive,Author,1.3492182280000407,False,False,1,,,2
+python-jsonschema/jsonschema,gpu,assisted,Inconclusive,Author,1.2363355210000009,False,False,1,,,1
+python-jsonschema/jsonschema,gpu,reader,Inconclusive,Inconclusive,1.5314501629999882,False,False,,,,5
+python-jsonschema/jsonschema,gpu,fabricated,Inconclusive,Inconclusive,1.7034402560000217,False,False,,,,4
+python-jsonschema/jsonschema,gpu,incorrect,Inconclusive,Inconclusive,1.3335396699999933,False,False,1,,,3
+python-jsonschema/jsonschema,gpu,denial,Not Author,Not Author,1.541137926000033,False,False,,,,6

@@ -142,26 +142,28 @@ def edit_detail(edit, answer):
 def check_edit(edit, answer):
     """A quoted patch supports recall of the change, never a worked example."""
     unclear = "unclear", "Clarify which expression came first and what replaced it."
-    if len(answer) > 800 or re.search(r"\b(?:not|never|didn't)\b", answer, re.I):
+    if len(answer) > 800:
+        return unclear
+    before, after = edit
+    # In an exact pair, negation belongs to the source expressions.
+    pair = re.split(r"\s*(?:->|→)\s*", answer.strip())
+    if pair == [before, after]:
+        return "verified", "The old and new expressions agree with the parent diff."
+    if pair == [after, before]:
+        return "contradicted", "The order of the two expressions is reversed relative to the parent diff."
+    if re.search(r"\b(?:not|never|didn't)\b", answer, re.I):
         return unclear
     if UNCERTAIN.search(re.sub(r"\binstead of\b", "", answer, flags=re.I)):
         return unclear
-    before, after = edit
     # A literal-only edit can be described by its two values when the target is identical.
     old, new = (re.fullmatch(r"(return\s+|[A-Za-z_]\w*\s*=\s*)(-?\d+)", part) for part in edit)
     if old and new and old[1] == new[1]:
-        pair = re.split(r"\s*(?:->|→)\s*", answer.strip())
         if pair == [old[2], new[2]]:
             return "verified", "Both literal values match the cited replacement."
         if pair == [new[2], old[2]]:
             return "contradicted", "The order of the two values is reversed relative to the parent diff."
-    # A full old -> new pair is unambiguous even when one line contains the other.
+    # Overlapping expressions require the exact pair checked above.
     if before in after or after in before:
-        pair = re.split(r"\s*(?:->|→)\s*", answer.strip())
-        if pair == [before, after]:
-            return "verified", "The old and new expressions agree with the parent diff."
-        if pair == [after, before]:
-            return "contradicted", "The order of the two expressions is reversed relative to the parent diff."
         return unclear
     if not any(part in answer for part in edit) and edit_detail(edit, answer):
         return "verified", "The answer identifies an addition in the parent diff. Its effect is unverified."
@@ -197,7 +199,7 @@ def evaluate(probe, answer):
     if probe.effect:
         from src.interview.edit_effect import check_effect
         if check_effect(probe.effect, answer):
-            return "verified", "The return values and guard match both revisions for the requested input."
+            return "verified", "The described behavior matches both revisions for the requested input."
         return "unclear", "The effect of the edit needs a correct concrete explanation."
     if probe.mutation:
         return check_prediction(probe.mutation, text)

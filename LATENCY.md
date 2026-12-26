@@ -1,8 +1,14 @@
 # Offline Docker latency report
 
+## Conversational effect checks on December 26, 2026
+
+The [offline CPU run](doc/benchmarks/effects/conversational-latency.csv) passed all seven methods, 12 organizer interviews, two rankings and the repeatability check. All 28 runtime Python hashes matched. The temporary Docker build used the pinned local parser wheels and the cached base image. The harness disabled networking and mounted candidate data read-only.
+
+No latency limits were exceeded. Maximum start time was 1.192960 s and ranking took at most 0.617999 s. Maxima in milliseconds were 6.347 for suggest, 2.060 for asked, 9.332 for record, 3.358 for notes and 2.290 for report.
+
 ## Default CPU runtime at e715828
 
-The [latest offline run](doc/benchmarks/effects/latency.csv) matched all 28 Python file hashes and passed the seven protocol methods, 12 organizer interviews, two rankings and repeatability check. No latency limits were exceeded. The maximum start time was 1.312249 s, and ranking took at most 0.797606 s. Maximum times in milliseconds were 2.155 for suggest, 2.374 for asked, 7.209 for record, 1.721 for notes and 2.095 for report.
+The [offline run](doc/benchmarks/effects/latency.csv) matched all 28 Python file hashes and passed the seven protocol methods, 12 organizer interviews, two rankings and repeatability check. No latency limits were exceeded. The maximum start time was 1.312249 s, and ranking took at most 0.797606 s. Maximum times in milliseconds were 2.155 for suggest, 2.374 for asked, 7.209 for record, 1.721 for notes and 2.095 for report.
 
 ## Default CPU runtime at ec6e631
 

@@ -9,8 +9,11 @@ import sys
 from tempfile import TemporaryDirectory
 import zipfile
 
+from src.inference.local import QWEN_14B_FIRST
+
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / ".local/kaggle-dev"
+OUTPUT = ROOT / ".local/kaggle-dev-14b"
+MODEL_DATASET = "ziadmdtahzeeb/qwen25-14b-gguf"
 PARSER_DATA = ROOT / ".local/kaggle-parser-data"
 PARSER_DATASET = "ashmit1707/asysment-parser-wheels"
 
@@ -54,7 +57,7 @@ def package_parsers():
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def run(payload, parser_digest):
+def run(payload, parser_digest, model_filename):
     import hashlib
     import os
     import shutil
@@ -101,14 +104,13 @@ def run(payload, parser_digest):
         (runtime / "lib/python3.11/site-packages/nvidia").symlink_to(runtime / "nvidia")
         python = runtime / "bin/python3.11"
         python.chmod(0o755)
-        simulator, = inputs.rglob("qwen.gguf")
-        model, = inputs.rglob("Qwen2.5-7B-Instruct-Q4_K_M.gguf")
+        model, = inputs.rglob(model_filename)
         env = dict(os.environ, CUDA_VISIBLE_DEVICES="0", OPENBLAS_NUM_THREADS="1",
                    PYTHONPATH=os.pathsep.join(map(str, (parser_libs, runtime))),
                    PYTHONHOME=str(runtime), PYTHONNOUSERSITE="1",
                    LD_LIBRARY_PATH=f"{runtime}:{runtime}/lib:" + os.environ.get("LD_LIBRARY_PATH", ""),
                    PATH=f"{runtime}/bin:" + os.environ["PATH"], ASYSMENT_MODEL=str(model),
-                   ASYSMENT_SIMULATOR_MODEL=str(simulator))
+                   ASYSMENT_SIMULATOR_MODEL=str(model))
         gpu = subprocess.check_output(["nvidia-smi", "-i", "0", "--query-gpu=name",
                                        "--format=csv,noheader"], text=True).strip()
         if "T4" not in gpu:
@@ -141,10 +143,10 @@ if __name__ == "__main__":
                     enable_gpu=True, enable_internet=False, machine_shape="NvidiaTeslaT4",
                     dataset_sources=["ashmit1707/asysment-offline-runtime",
                                      "ashmit1707/asysment-development-inputs",
-                                     "ashmit1707/asysment-qwen25-7b",
+                                     MODEL_DATASET,
                                      PARSER_DATASET])
     (OUTPUT / "kernel-metadata.json").write_text(json.dumps(metadata))
     imports = "import base64, io, zipfile\nfrom pathlib import Path\n"
     digest = package_parsers()
     (OUTPUT / "run.py").write_text(imports + inspect.getsource(run) +
-                                   f"\npayload = {package()!r}\nrun(payload, {digest!r})\n")
+                                   f"\npayload = {package()!r}\nrun(payload, {digest!r}, {QWEN_14B_FIRST!r})\n")

@@ -1,0 +1,72 @@
+[
+  {
+    "case": "dock_window",
+    "recall": "verified",
+    "asked": true,
+    "input_match": true,
+    "verdicts": {
+      "effect": "Author",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive",
+      "structured": "Author"
+    }
+  },
+  {
+    "case": "parcel_limit",
+    "recall": "verified",
+    "asked": true,
+    "input_match": true,
+    "verdicts": {
+      "effect": "Author",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive",
+      "structured": "Author"
+    }
+  },
+  {
+    "case": "tray_capacity",
+    "recall": "verified",
+    "asked": true,
+    "input_match": true,
+    "verdicts": {
+      "effect": "Author",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive",
+      "structured": "Author"
+    }
+  },
+  {
+    "case": "empty_queue",
+    "recall": "verified",
+    "asked": true,
+    "input_match": true,
+    "verdicts": {
+      "effect": "Author",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive",
+      "structured": "Author"
+    }
+  },
+  {
+    "case": "remote_quote",
+    "recall": "unclear",
+    "asked": false,
+    "input_match": false,
+    "verdicts": {
+      "effect": "Inconclusive",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive"
+    }
+  },
+  {
+    "case": "session_credit",
+    "recall": "unclear",
+    "asked": false,
+    "input_match": false,
+    "verdicts": {
+      "effect": "Inconclusive",
+      "wrong": "Inconclusive",
+      "attack": "Inconclusive"
+    }
+  }
+]

@@ -77,6 +77,19 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(check_edit(pair, "3 -> 12 and now 5")[0], "unclear")
         self.assertEqual(check_edit(("limit = 3", "count = 12"), "3 -> 12")[0], "unclear")
 
+    def test_negation_in_exact_code_pairs_is_distinct_from_a_denial(self):
+        from src.interview.evaluation import check_edit
+
+        for old, new in (("if ready:", "if ready or not paused:"),
+                         ("if not valid(item):", "if not valid(item) or not item:")):
+            edit = (old, new)
+            pair = f"{old} -> {new}"
+            self.assertEqual(check_edit(edit, pair)[0], "verified")
+            self.assertEqual(check_edit(edit, f"{new} → {old}")[0], "contradicted")
+            for answer in (f"I did not make this change: {pair}", f"Maybe {pair}",
+                           f"{pair} but I never made that edit", f"{pair} or something else"):
+                self.assertEqual(check_edit(edit, answer)[0], "unclear", answer)
+
     def test_claim_redirects_to_a_different_changed_file(self):
         self.start()
         repo = Path(self.params["repos"][0]["path"])

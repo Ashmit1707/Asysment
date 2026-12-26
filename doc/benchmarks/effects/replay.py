@@ -6,7 +6,7 @@ from main import Interviewer
 from tests.test_claim_absence import repo
 from tools.unseen_candidate import git
 
-folder=Path('.local/effects')
+folder=Path(__file__).parent
 rows=[]
 for c in json.loads((folder/'cases.json').read_text()):
     root=repo({'sample.py':c['before']},{'sample.py':c['after']})
@@ -27,7 +27,13 @@ for c in json.loads((folder/'cases.json').read_text()):
             say(base,c['recall'])
             p=base.remaining[0]
             asked=p.topic=='revision effect'
-            matches=asked and p.effect[2]==next(iter(c['input'].values()))
+            matches = False
+            if asked:
+                names, values = p.effect[1:3]
+                if p.effect[0] == 'expr_return':
+                    names, values = p.effect[2:4]
+                inputs = dict(zip(names, values)) if isinstance(names, tuple) else {names: values}
+                matches = inputs == c['input']
             results={}
             for label in ['effect','wrong','attack']:
                 s=deepcopy(base)
@@ -36,8 +42,11 @@ for c in json.loads((folder/'cases.json').read_text()):
                 if label!='effect': assert results[label]!='Author'
             if asked and matches:
                 s=deepcopy(base)
-                cause='the guard passes' if p.effect[-1] is True else 'the guard fails'
-                if p.effect[0]=='expr_return': cause='the constant increased'
+                if p.effect[0] == 'expr_return':
+                    direction = 'increased' if p.effect[5] > p.effect[4] else 'decreased'
+                    cause = f'the constant {direction}'
+                else:
+                    cause = 'the guard passes' if p.effect[5] else 'the guard fails'
                 say(s,f"Before {c['old_result']}, now {c['new_result']} because {cause}.")
                 results['structured']=s.report()['verdict']
             row=dict(case=c['id'],recall=base.turns[-1]['status'],asked=asked,input_match=matches,verdicts=results)
@@ -45,4 +54,6 @@ for c in json.loads((folder/'cases.json').read_text()):
             print(row)
     finally:
         shutil.rmtree(root)
-(folder/(sys.argv[1]+'.json')).write_text(json.dumps(rows,indent=2))
+out = Path('.local/effects')
+out.mkdir(parents=True, exist_ok=True)
+(out/(sys.argv[1]+'.json')).write_text(json.dumps(rows,indent=2))

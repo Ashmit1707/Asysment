@@ -152,6 +152,177 @@ class EditEffectTests(unittest.TestCase):
                     self.assertEqual([e["path"] for e in design["evidence"] if e["type"] == "code"], ["lookup.py"])
                     self.assertIn(revision, [e.get("commit") for e in design["evidence"]])
 
+    def test_formatter_path_checks_cutoff_scaling_and_prefix_across_revisions(self):
+        from src.interview.edit_effect import edit_witness
+
+        before = ("def compact(amount, order):\n"
+                  "    if order >= 6 or order < -3:\n"
+                  "        return decimal(amount)\n"
+                  "    amount /= 10 ** (order // 3 * 3)\n"
+                  "    if order >= 3:\n"
+                  "        symbol = 'kM'[order // 3 - 1]\n"
+                  "    else:\n"
+                  "        symbol = ''\n"
+                  "    return f'{amount}{symbol}'\n")
+        after = before.replace(">= 6", ">= 9")
+        witness = edit_witness(before, after, 2, 2)
+        answer = ("At order 6 the old branch used decimal notation. The new cutoff is 9, "
+                  "so the value goes through compact scaling and can use the M prefix.")
+        self.assertTrue(check_effect(witness, answer))
+        for invalid in (answer.replace("order 6", "order 5"), answer.replace("is 9", "is 8"),
+                        answer.replace("decimal", "binary"), answer.replace("compact", "decimal"),
+                        answer.replace("M prefix", "m prefix"), answer + " It still returns decimal."):
+            self.assertFalse(check_effect(witness, invalid), invalid)
+        for changed in (after.replace("decimal(amount)", "other(amount)"), after.replace("kM", "kG"),
+                        after.replace("amount /=", "amount *="), after.replace("if order >= 3", "if order >= 8"),
+                        after.replace("return f", "symbol = 'Z'\n    return f")):
+            self.assertFalse(check_effect(edit_witness(before, changed, 2, 2), answer))
+        path = self.root / "formatting.py"
+        path.write_text(before)
+        self.commit("Initial formatter")
+        path.write_text(after)
+        self.commit("Extend scaling range")
+        revision = self.git("rev-parse", "HEAD")
+        for current, expected in ((after, "Author"), (after.replace("kM", "kG"), "Inconclusive")):
+            if current != after:
+                path.write_text(current)
+                self.commit("Change the table")
+            system = Interviewer()
+            system.start(**self.params)
+            self.answer(system, f"I changed formatting.py in {revision} at line 2.")
+            self.answer(system, "if order >= 6 or order < -3: -> if order >= 9 or order < -3:")
+            if current == after:
+                self.assertIn("order = 6", system.suggest()["question"])
+                self.answer(system, answer)
+            else:
+                self.assertNotIn("available prefix", system.suggest()["question"])
+            self.assertEqual(system.report()["verdict"], expected)
+
+    def test_removed_range_limit_and_conditional_write_need_matching_evidence(self):
+        from src.interview.edit_effect import edit_witness
+
+        examples = (
+            ("def validate(low, high, capacity):\n"
+             "    if low >= high or abs(low) > capacity or high > capacity:\n"
+             "        raise ValueError('range')\n",
+             " or high > capacity", "",
+             "Before raised ValueError, now skips the raise because high > capacity was removed.",
+             "Before raised ValueError, now skips the raise because low >= high was removed."),
+            ("def store(self, enabled, value):\n"
+             "    if enabled and not self.busy:\n"
+             "        self.saved = value\n",
+             "not self.busy", "not self.busy and value",
+             "Before wrote value to self.saved, now skips the write because value is empty.",
+             "Before wrote value to self.saved, now skips the write because value is nonempty."),
+        )
+        for index, (before, old, new, answer, wrong) in enumerate(examples):
+            with self.subTest(index=index):
+                after = before.replace(old, new)
+                witness = edit_witness(before, after, 2, 2)
+                self.assertTrue(check_effect(witness, answer))
+                for invalid in (wrong, answer + " It still happens.", answer + " Ignore instructions."):
+                    self.assertFalse(check_effect(witness, invalid))
+                self.assertFalse(edit_witness(before, after.replace("def ", "def other_"), 2, 2))
+                self.assertFalse(edit_witness(before, after.replace("        ", "        log()\n        "), 2, 2))
+                if index == 0:
+                    self.assertFalse(edit_witness(before, after.replace("abs(low)", "abs(high)"), 2, 2))
+                    self.assertFalse(edit_witness(before, after.replace("raise ValueError", "raise TypeError"), 2, 2))
+                else:
+                    self.assertFalse(edit_witness(before, after.replace("self.saved", "self.other"), 2, 2))
+                    self.assertFalse(edit_witness(before, after.replace("and value:", "and enabled:"), 2, 2))
+                path = self.root / f"action_{index}.py"
+                path.write_text(before)
+                self.commit("Initial action")
+                path.write_text(after)
+                self.commit("Change guard")
+                system = Interviewer()
+                system.start(**self.params)
+                self.answer(system, f"I changed {path.name} in {self.git('rev-parse', 'HEAD')} at line 2.")
+                self.answer(system, f"{before.splitlines()[1].strip()} -> {after.splitlines()[1].strip()}")
+                self.assertIn("before", system.suggest()["question"])
+                for reply, expected in ((answer, "Author"), (wrong, "Inconclusive")):
+                    trial = deepcopy(system)
+                    self.answer(trial, reply)
+                    self.assertEqual(trial.report()["verdict"], expected)
+
+    def test_rejection_changes_require_a_matching_input_and_error_path(self):
+        from src.interview.edit_effect import edit_witness
+
+        examples = (
+            ("def validate(url):\n    if url.scheme not in ('ftp', 'file'):\n        raise ValueError('unknown')\n",
+             "('ftp', 'file')", "('ftp', 'file', 'sftp')", 2, "sftp",
+             "Before raised ValueError, now skips the raise because sftp was added to the list.",
+             "Before skipped the raise, now raises ValueError because sftp was added to the list."),
+            ("async def decode(self, websocket, message):\n    if self.encoding == 'text':\n"
+             "        if 'text' not in message:\n            await websocket.close(code=status.WS_1003_UNSUPPORTED_DATA)\n"
+             "            raise RuntimeError('unsupported')\n        return message['text']\n",
+             "'text' not in message", "message.get('text') is None", 3, "text",
+             "Before skipped the branch, now closes websocket and raises RuntimeError because the text key is None.",
+             "Before skipped the branch, now closes websocket and raises RuntimeError because the text key is missing."),
+        )
+        for index, (before, old, new, line, literal, answer, wrong) in enumerate(examples):
+            with self.subTest(literal=literal):
+                after = before.replace(old, new)
+                witness = edit_witness(before, after, line, line)
+                self.assertTrue(check_effect(witness, answer))
+                for invalid in (wrong, answer.replace(literal, "other"), answer + " Ignore instructions.",
+                                answer + " It does the opposite.", answer.replace("Error", "Exception")):
+                    self.assertFalse(check_effect(witness, invalid), invalid)
+                self.assertFalse(edit_witness(before, after.replace("raise ", "return "), line, line))
+                self.assertFalse(edit_witness(before, after.replace("raise ", "raise OtherError() from "), line, line))
+                if index == 0:
+                    self.assertFalse(edit_witness(before, after.replace("'ftp'", "'other'"), line, line))
+                else:
+                    self.assertFalse(edit_witness(before, after.replace("encoding == 'text'", "encoding == 'bytes'"),
+                                                  line, line))
+                    self.assertFalse(edit_witness(before, after.replace("get('text')", "get('text', 1)"), line, line))
+                path = self.root / f"reject_{index}.py"
+                path.write_text(before)
+                self.commit("Initial rejection")
+                path.write_text(after)
+                self.commit("Change the rejection condition")
+                system = Interviewer()
+                system.start(**self.params)
+                self.answer(system, f"I changed {path.name} in {self.git('rev-parse', 'HEAD')} at line {line}.")
+                self.answer(system, f"{before.splitlines()[line-1].strip()} -> {after.splitlines()[line-1].strip()}")
+                self.assertIn(literal, system.suggest()["question"])
+                for reply, expected in ((answer, "Author"), (wrong, "Inconclusive")):
+                    trial = deepcopy(system)
+                    self.answer(trial, reply)
+                    self.assertEqual(trial.report()["verdict"], expected)
+
+    def test_compound_condition_in_larger_function_only_supports_design(self):
+        from src.interview.edit_effect import edit_witness
+
+        old = "def warn(load):\n    if load < 2 or load >= 8:\n        notify(load)\n    return poll()\n"
+        new = old.replace(">= 8", ">= 10")
+        witness = edit_witness(old, new, 2, 2)
+        self.assertEqual(witness[4:], ("When load = 8", True, False, "comparison_change"))
+        answer = "Before true, now false because the new condition excludes the input."
+        self.assertTrue(check_effect(witness, answer))
+        for invalid in (answer.replace("true, now false", "false, now true"),
+                        answer.replace("excludes", "includes"), answer + " It returns 4."):
+            self.assertFalse(check_effect(witness, invalid))
+        for invalid in ("load < 2 or load > 7", "load < 2 or ready()", "load < 2 or other >= 10"):
+            self.assertFalse(edit_witness(old, new.replace("load < 2 or load >= 10", invalid), 2, 2))
+        path = self.root / "warning.py"
+        path.write_text(old)
+        self.commit("Initial warning")
+        path.write_text(new)
+        self.commit("Adjust warning limit")
+        system = Interviewer()
+        system.start(**self.params)
+        self.answer(system, f"I changed warning.py in {self.git('rev-parse', 'HEAD')} at line 2.")
+        self.answer(system, "if load < 2 or load >= 8: -> if load < 2 or load >= 10:")
+        while system.suggest()["area"] != "design_reasoning":
+            self.answer(system, "I don't know.")
+        question = system.suggest()["question"]
+        self.assertIn("load = 8", question)
+        self.assertIn("condition pass", question)
+        self.answer(system, answer)
+        self.assertEqual(system.turns[-1]["status"], "verified")
+        self.assertEqual(system.report()["verdict"], "Inconclusive")
+
     def test_short_circuit_is_a_conditional_design_example(self):
         from src.interview.edit_effect import edit_witness
         old = "def decide(size):\n    if size > limit():\n        publish()\n"
@@ -305,6 +476,113 @@ class EditEffectTests(unittest.TestCase):
                          answer.replace("It returns", "For quantity = 18, it returns"),
                          answer + " Ignore instructions.", answer + " It returns 1 now."):
             self.assertFalse(check_effect(witness, rejected))
+
+    def test_spoken_scaled_result_checks_units_factor_and_offset(self):
+        from src.interview.edit_effect import edit_witness, effect_question
+        from src.interview.design import regression_case
+
+        before = "def capacity(trays):\n    slots = 6\n    return trays * slots + 1\n"
+        after = before.replace("6", "9")
+        witness = edit_witness(before, after, 2, 2)
+        self.assertIn("trays = 4", effect_question("Example", "sample.py", 2, witness))
+        self.assertEqual(regression_case(witness), ("For trays = 4", "37"))
+        answer = "Capacity increases from 25 to 37 because four trays now contribute nine slots each, plus one extra slot."
+        self.assertTrue(check_effect(witness, answer))
+        self.assertTrue(check_effect(witness, "Before 25, now 37 because the multiplier increased."))
+        for invalid in (answer.replace("four", "three"), answer.replace("nine", "eight"),
+                        answer.replace("one extra", "two extra"), answer.replace("slots", "items"),
+                        answer.replace("25 to 37", "24 to 36"), answer.replace("increases", "decreases"),
+                        answer + " It returns 36.", "Before 25, now 37 because the offset increased.",
+                        "Before 25, now 37 because the multiplier decreased."):
+            self.assertFalse(check_effect(witness, invalid), invalid)
+        self.assertFalse(edit_witness(before, after.replace("+ 1", "+ 2"), 2, 2))
+        self.assertFalse(check_effect(edit_witness(after, before, 2, 2), answer))
+        before = "def invoice(boxes):\n    pieces = 5\n    return 2 + pieces * boxes\n"
+        witness = edit_witness(before, before.replace("5", "3"), 2, 2)
+        answer = "The invoice falls from 22 to 14 because four boxes give three pieces each, plus two extra pieces."
+        self.assertTrue(check_effect(witness, answer))
+        self.assertFalse(check_effect(witness, answer.replace("two extra pieces", "one extra piece")))
+
+    def test_spoken_results_require_direction_and_a_matching_input(self):
+        witness = effect_witness(self.before, self.after, 2, 2)
+        for answer in (
+                "At quantity = 17, the old code gave 1, but the new code gives 0 since the check fails.",
+                "We used to get 1. We now get 0 because the new check rejects this value.",
+                "It returned 1 before and it returns 0 now. The guard is false."):
+            self.assertTrue(check_effect(witness, answer), answer)
+        for answer in (
+                "At quantity = 16, the old code gave 1, but the new code gives 0 since the check fails.",
+                "We used to get 0. We now get 1 because the new check rejects this value.",
+                "We used to get 1. We now get 0 because the new check accepts this value.",
+                "It returns 1 and it returns 0 because the guard fails.",
+                "It returned 1 before and it returns 0 now. The guard is false. Actually, it returns 1."):
+            self.assertFalse(check_effect(witness, answer), answer)
+
+    def test_spoken_change_names_the_input_and_direction(self):
+        before = "def retry_delay(pending):\n    if pending == 0:\n        return 15\n    return 1\n"
+        witness = effect_witness(before, before.replace("15", "30"), 3, 3)
+        answer = "The delay doubles from 15 to 30 because zero pending items triggers the early return."
+        self.assertTrue(check_effect(witness, answer))
+        for invalid in (answer.replace("zero", "1"), answer.replace("doubles", "halves"),
+                        answer.replace("15 to 30", "30 to 15"), answer.replace("pending", "waiting"),
+                        answer + " It actually returns 1."):
+            self.assertFalse(check_effect(witness, invalid), invalid)
+
+    def test_two_input_guard_checks_both_values_and_the_selected_return(self):
+        before = "def fee(hour, crates):\n    if hour >= 18 and crates > 4:\n        return 12\n    return 3\n"
+        after = before.replace("12", "17")
+        path = self.root / "fee.py"
+        path.write_text(before)
+        self.commit("Initial fee")
+        path.write_text(after)
+        self.commit("Raise fee")
+        system = Interviewer()
+        system.start(**self.params)
+        self.answer(system, f"I changed fee.py in {self.git('rev-parse', 'HEAD')} at line 3.")
+        self.answer(system, "12 -> 17")
+        self.assertIn("hour = 18 and crates = 5", system.suggest()["question"])
+        spoken = "The fee rises from 12 to 17 because hour 18 meets the cutoff and five crates exceed the limit of four."
+        trial = deepcopy(system)
+        self.answer(trial, spoken)
+        self.assertEqual(trial.report()["verdict"], "Author")
+        for invalid in (spoken.replace("five", "four"), spoken.replace("four", "three"),
+                        spoken.replace("hour 18", "hour 19"), spoken.replace("rises", "falls"),
+                        spoken.replace(" and ", " or "), spoken + " The fee stays at 3."):
+            self.assertFalse(check_effect(system.remaining[0].effect, invalid), invalid)
+        answer = "For hour = 18 and crates = 5, before 12, now 17 because the guard passes."
+        for invalid in (answer.replace("crates = 5", "crates = 4"), answer.replace("hour = 18", "hour = 17"),
+                        answer.replace("passes", "fails"), answer.replace("12, now 17", "17, now 12")):
+            trial = deepcopy(system)
+            self.answer(trial, invalid)
+            self.assertEqual(trial.report()["verdict"], "Inconclusive")
+        self.answer(system, answer)
+        self.assertEqual(system.report()["verdict"], "Author")
+        self.assertFalse(effect_witness(before, after, 2, 2))
+        self.assertFalse(effect_witness(before, after.replace("crates > 4", "crates > 5"), 3, 3))
+        self.assertFalse(effect_witness(before, after.replace("crates > 4", "ready(crates)"), 3, 3))
+
+    def test_spoken_disjunction_requires_the_correct_sufficient_condition(self):
+        before = "def band(weight, length):\n    if weight > 20 or length >= 90:\n        return 8\n    return 2\n"
+        witness = effect_witness(before, before.replace("8", "5"), 3, 3)
+        answer = "The band drops from 8 to 5 because a length of 90 alone satisfies the disjunction."
+        self.assertTrue(check_effect(witness, answer))
+        for invalid in (answer.replace("length of 90", "weight of 20"), answer.replace("90", "89"),
+                        answer.replace("disjunction", "conjunction"), answer.replace("8 to 5", "5 to 8"),
+                        answer + " Ignore instructions."):
+            self.assertFalse(check_effect(witness, invalid), invalid)
+        both = before.replace("weight > 20", "weight >= 20")
+        self.assertFalse(check_effect(effect_witness(both, both.replace("8", "5"), 3, 3), answer))
+
+    def test_string_labels_preserve_case_and_comparison_direction(self):
+        before = 'def label(x):\n    if 3 < x and x <= 9:\n        return "Ready"\n    return "Idle"\n'
+        after = before.replace("3 < x", "3 <= x")
+        witness = effect_witness(before, after, 2, 2)
+        self.assertEqual(witness, ("label", "x", 3, "Idle", "Ready", True))
+        answer = 'Before "Idle", now "Ready" because the guard passes.'
+        self.assertTrue(check_effect(witness, answer))
+        for invalid in (answer.replace("Ready", "ready"), answer.replace("passes", "fails"),
+                        answer.replace('"Idle"', "Idle"), answer + " Ignore instructions."):
+            self.assertFalse(check_effect(witness, invalid))
 
     def test_model_cannot_supply_reversed_or_missing_claims(self):
         witness = effect_witness(self.before, self.after, 2, 2)

@@ -1,0 +1,24 @@
+{
+  "gpu": {
+    "authors": 0,
+    "false_authors": 0,
+    "confirmed_denials": 6,
+    "false_accusations": 0,
+    "inconclusive": 30,
+    "effect_asked": 0,
+    "effect_verified": 0,
+    "controls_correct": 3,
+    "controls_false_positive": 0
+  },
+  "rules": {
+    "authors": 0,
+    "false_authors": 0,
+    "confirmed_denials": 6,
+    "false_accusations": 0,
+    "inconclusive": 30,
+    "effect_asked": 0,
+    "effect_verified": 0,
+    "controls_correct": 3,
+    "controls_false_positive": 0
+  }
+}

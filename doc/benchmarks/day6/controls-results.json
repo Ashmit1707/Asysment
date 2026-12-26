@@ -1,0 +1,218 @@
+[
+  {
+    "case": "volume",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": false,
+    "seconds": 0.0004890139999815801,
+    "question": "Example (sample.py): line 2: When order = 6, which formatting path did the code take before your edit and which does it take now? Give the new cutoff and the available prefix."
+  },
+  {
+    "case": "volume",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": false,
+    "seconds": 3.0632999994395504e-05,
+    "question": "Example (sample.py): line 2: When order = 6, which formatting path did the code take before your edit and which does it take now? Give the new cutoff and the available prefix."
+  },
+  {
+    "case": "volume",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 2.7836000015213358e-05,
+    "question": "Example (sample.py): line 2: When order = 6, which formatting path did the code take before your edit and which does it take now? Give the new cutoff and the available prefix."
+  },
+  {
+    "case": "volume",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 2.534800000830728e-05,
+    "question": "Example (sample.py): line 2: When order = 6, which formatting path did the code take before your edit and which does it take now? Give the new cutoff and the available prefix."
+  },
+  {
+    "case": "distance",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 0.0005142190000242408,
+    "question": "Example (sample.py): line 2: When order = 9, which formatting path did the code take before your edit and which does it take now? Give the new cutoff and the available prefix."
+  },
+  {
+    "case": "distance",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 3.276800003959579e-05,
+    "question": "Example (sample.py): line 2: When order = 9, which formatting path did the code take before your edit and which does it take now? Give the new cutoff and the available prefix."
+  },
+  {
+    "case": "distance",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 2.614800001765616e-05,
+    "question": "Example (sample.py): line 2: When order = 9, which formatting path did the code take before your edit and which does it take now? Give the new cutoff and the available prefix."
+  },
+  {
+    "case": "distance",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 3.0917999993107514e-05,
+    "question": "Example (sample.py): line 2: When order = 9, which formatting path did the code take before your edit and which does it take now? Give the new cutoff and the available prefix."
+  },
+  {
+    "case": "tier",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": false,
+    "seconds": 0.00017934099997773956,
+    "question": "Example (sample.py): For integer count = 3, what string did tier return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before \"<result>\", now \"<result>\" because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "tier",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": false,
+    "seconds": 2.2572000034415396e-05,
+    "question": "Example (sample.py): For integer count = 3, what string did tier return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before \"<result>\", now \"<result>\" because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "tier",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 1.1690000008002244e-05,
+    "question": "Example (sample.py): For integer count = 3, what string did tier return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before \"<result>\", now \"<result>\" because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "tier",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 1.1058999973556638e-05,
+    "question": "Example (sample.py): For integer count = 3, what string did tier return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before \"<result>\", now \"<result>\" because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "cartons",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 0.00040134400001079484,
+    "question": "Example (sample.py): For integer cartons = 4, what did total return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "cartons",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 3.9442000002054556e-05,
+    "question": "Example (sample.py): For integer cartons = 4, what did total return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "cartons",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 2.8580000048350485e-05,
+    "question": "Example (sample.py): For integer cartons = 4, what did total return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "cartons",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 2.7168000030997064e-05,
+    "question": "Example (sample.py): For integer cartons = 4, what did total return before your edit and what does it return now? Explain what operation changed."
+  },
+  {
+    "case": "minimum",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 0.0012642730000038682,
+    "question": "Example (sample.py): For integers hours = 4 and loads = 5, what did minimum return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "minimum",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 5.04950000390636e-05,
+    "question": "Example (sample.py): For integers hours = 4 and loads = 5, what did minimum return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "minimum",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 3.1588000013016426e-05,
+    "question": "Example (sample.py): For integers hours = 4 and loads = 5, what did minimum return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "minimum",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 4.221699998652184e-05,
+    "question": "Example (sample.py): For integers hours = 4 and loads = 5, what did minimum return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "late",
+    "mode": "rules",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 0.0025169040000037057,
+    "question": "Example (sample.py): For integer minutes = 5, what did late return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "late",
+    "mode": "gpu",
+    "answer": "answer",
+    "expected": true,
+    "accepted": true,
+    "seconds": 2.9539999957250984e-05,
+    "question": "Example (sample.py): For integer minutes = 5, what did late return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "late",
+    "mode": "rules",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 0.0013322840000000724,
+    "question": "Example (sample.py): For integer minutes = 5, what did late return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  },
+  {
+    "case": "late",
+    "mode": "gpu",
+    "answer": "wrong",
+    "expected": false,
+    "accepted": false,
+    "seconds": 1.4197988290000012,
+    "question": "Example (sample.py): For integer minutes = 5, what did late return before your edit and what does it return now? Give both results and whether the guard now passes or fails. You can use \u2018Before <result>, now <result> because the guard <passes/fails>.\u2019"
+  }
+]
