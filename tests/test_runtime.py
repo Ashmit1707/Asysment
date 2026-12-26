@@ -130,7 +130,8 @@ class RuntimeTests(unittest.TestCase):
             with self.subTest(guard=guard):
                 self.start(guard)
                 self.answer(f"I added {self.sha} in inventory.py")
-                self.assertIn(guard.split()[0], self.system.suggest()["question"])
+                self.assertIn("which integer values", self.system.suggest()["question"])
+                self.assertNotIn(guard.split()[0], self.system.suggest()["question"])
                 self.assertIn(guard.split()[-1], self.answer(guard)["follow_up"])
                 self.answer(answer)
                 report = self.system.report()

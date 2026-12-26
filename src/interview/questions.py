@@ -37,18 +37,16 @@ class Probe:
 
 
 def prompt(topic):
-    kind, value = topic.split(" ", 1)
+    kind = topic.partition(" ")[0]
     if kind == "call":
         return "Which function or method is called here, and what does it do?"
     if kind == "flag":
-        flag = value.partition(" -> ")[0].split()[-1]
-        return f"When does this branch run? Explain the required state of {flag}."
+        return "What value does this condition check, and when does the branch run?"
     if kind == "rate":
-        return f"How is {value.split()[0]} calculated? Include any limit on the result."
+        return "How does this calculation use the input, and what limits the result?"
     if kind == "filter":
-        return f"Which elements of {value.split()[2]} are kept in the resulting list?"
-    variable = value.split()[0] if " " in value else re.match(r"\w+", value)[0]
-    return f"For integer inputs, what exact condition on {variable} controls this branch?"
+        return "Which items does this filter keep, and which does it leave out?"
+    return "What does this comparison test, and which integer values make the branch run?"
 
 
 def boundary(topic):
@@ -68,11 +66,11 @@ def guard_clarification(topic, label):
     integer = INTEGER_GUARD.fullmatch(topic)
     flag = FLAG_GUARD.fullmatch(topic)
     if integer and len(integer[3]) <= 100:
-        task = (f"Give the integer threshold written in the guard for {integer[1]}, then say whether the branch runs "
+        task = ("What number does the condition compare against? Say whether the branch runs "
                 "one below it, at it, and one above it. Reply with the threshold and three "
                 "yes/no answers, separated by commas.")
     elif flag:
-        task = (f"Must the flag {flag[2]} be truthy or falsy for the branch to run? "
+        task = ("Does the branch run when the value is truthy or falsy? "
                 "Then predict whether it runs for an empty string and for a nonempty string. "
                 "Reply with truthy/falsy and two yes/no answers, separated by commas.")
     else:
@@ -138,9 +136,9 @@ def edit_design_probe(probe, refs):
     subject = next((name for name in words if name not in old), words[0])
     ref = next(r for r in refs if r["type"] == "code")
     return Probe(probe.project, "design_reasoning",
-                 f"In {probe.project}, at {ref['path']} line {ref['start_line']}, how would you compare "
-                 f"this change involving {subject} with a specific alternative? Name a cost to measure "
-                 "and how you would vary the workload.",
+                 f"In {probe.project}, what does the change at {ref['path']} line {ref['start_line']} do? "
+                 "How else could you get the same result, and how would you measure the cost of each approach "
+                 "as the workload changes?",
                  "Compare alternatives for the verified edit.", tuple(refs),
                  design_subject=subject, design_anchor=line)
 
@@ -199,9 +197,9 @@ def make_probes(projects):
             witness = change.get("witness", ())
             history_question = (effect_question(name, ref["path"], ref["start_line"], witness, personal=False)
                                 if witness else
-                                f"In {name}, commit {sha} replaced code at {' '.join(ref['path'].split())} "
-                                f"line {ref['start_line']}. What problem did the change solve, what did it cost, "
-                                "and what alternative could work?")
+                                f"In {name}, commit {sha} changed {' '.join(ref['path'].split())} "
+                                f"at line {ref['start_line']}. How did the behavior change? "
+                                "What did that improve, what was the downside, and how else could you solve it?")
             design.append(Probe(name, "design_reasoning",
                 history_question, "Ask about a decision recorded in the project history.", (ref,),
                 rework=change, effect=witness))
@@ -210,8 +208,8 @@ def make_probes(projects):
             if topics[0].startswith("flag not "):
                 subject = topics[0].split()[2]
             design.append(Probe(name, "design_reasoning",
-                f"In {name}, how would you compare {subject} at {location} line {anchor['start_line']} "
-                "with a specific alternative? Name a cost to measure and how you would vary the workload.",
+                f"In {name}, what does the code at {location} line {anchor['start_line']} do? "
+                "How else could you get the same result, and what would you measure as the workload grows?",
                 "Check a measurable design comparison tied to the current implementation.", (anchor,),
                 design_subject=subject))
         else:
@@ -233,6 +231,7 @@ def make_probes(projects):
             jobs.append(Probe(name, "job_fit", f"In {name}, which regression test would you add for {location}?",
                               "Check the candidate's ability to validate changes.", (anchor,)))
     # Leave a slot for each area before spending the budget on additional projects.
+    design.sort(key=lambda probe: not probe.rework)
     return ownership[:1] + technical[:1] + design[:1] + jobs[:1] + ownership[1:] + technical[1:] + extra
 
 

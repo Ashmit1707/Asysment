@@ -114,6 +114,9 @@ def prepare_project(repo, build, bullets, needs):
                                "evidence": [{"type": "job_description", "quote": need["quote"]},
                                             *related.values()]})
     rework = latest_rework(Path(repo["path"]), require_effect=True)
+    if not rework:
+        # A surviving replacement can support a design discussion without a predicted outcome.
+        rework = latest_rework(Path(repo["path"]))
     if rework:
         statements.append({"text": f"Commit {rework['sha']} replaced earlier code.",
                            "evidence": [dict(type="code", repo=name, path=rework["path"],

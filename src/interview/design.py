@@ -56,7 +56,7 @@ def regression_case(witness):
 
 
 def regression_level(witness, answer):
-    """Score the predicted result and comparison, with extra credit for a verified trade-off."""
+    """Check the predicted result and a measurable comparison."""
     if witness[0] not in ("bool_guard", "expr_return") and type(witness[3]) is str:
         return None
     if len(answer) > 512 or INJECTION_OR_UNCERTAIN.search(answer):
@@ -71,36 +71,10 @@ def regression_level(witness, answer):
             r"(?:i would|i'd) compare the current version against the previous version and "
             r"measure (?:latency|throughput|peak memory|allocations|bytes) at different "
             r"(?:input|workload|batch) sizes[.!]?", explanation) else None
-    # A comparison plan cannot rescue an explicit, inconsistent caller claim.
+    # The prediction only establishes the result for the specified input.
     if re.search(r"\bcallers\b", explanation):
-        return 3 if compatibility_tradeoff(witness, explanation) else None
+        return None
     return 2
-
-
-def compatibility_tradeoff(witness, explanation):
-    """Check competing caller requirements against the two observed results."""
-    if witness[0] == "bool_guard":
-        previous = "the branch to run" if witness[5] else "the branch to skip"
-    else:
-        previous = str(witness[4] if witness[0] == "expr_return" else witness[3]).lower()
-    _, current = regression_case(witness)
-    # The caller requirements are hypothetical. The only asserted results are
-    # those independently computed for the same input in the two revisions.
-    version = r"(?:guard|version|implementation|expression|design)"
-    new = rf"(?:the )?(?:current|new) {version}"
-    old = rf"(?:the )?(?:old|previous|prior) (?:{version}|one)"
-    callers = r"callers (?:needing|who need|expecting|who expect)"
-    benefit = rf"{callers} {re.escape(current)}"
-    cost = rf"{callers} {re.escape(previous)}"
-    claim, _, plan = explanation.partition(". ")
-    if not (re.fullmatch(rf"{new} (?:supports|helps|benefits) {benefit} "
-                         rf"but (?:breaks|hurts|disadvantages) {cost}", claim)
-            or re.fullmatch(rf"{benefit} benefit,? but {cost} lose out", claim)):
-        return False
-    compare = rf"compare {new} (?:with|against|versus) {old}"
-    measure = (r"(?:benchmark|measure|profile) (?:latency|throughput|peak memory|allocations|bytes) "
-               r"at (?:varying|different|increasing) (?:input|workload|batch) sizes")
-    return bool(re.fullmatch(rf"(?:i would|i'd) (?:{compare} and {measure}|{measure} and {compare})[.!]?", plan))
 
 
 def edit_measurement_plan(text):

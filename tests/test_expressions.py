@@ -67,7 +67,7 @@ class ExpressionTests(unittest.TestCase):
             system = Interviewer()
             system.start(**params)
             cases = [
-                ("Who gets denied access?", "Anyone who asks", "non-admins", "flag"),
+                ("Who gets denied access?", "Anyone who asks", "non-admins", "truthy"),
                 ("How is the discount calculated?", "10% of cart total",
                  "Minimum of the cart total's 10 percent and 500", "percentage"),
                 ("What happens to inactive users?", "Nothing", "We keep only active users", "items"),

@@ -103,7 +103,6 @@ class Conversation:
         demonstrated = False
         gaps = []
         measured = False
-        tradeoff = False
         previous_turn = self.turns[-1] if self.turns else None
         continuation = (probe.retry and previous_turn and previous_turn["probe"].project == probe.project
                         and previous_turn["probe"].area == probe.area
@@ -116,14 +115,10 @@ class Conversation:
             if probe.retry:
                 linked = (valid_source and continuation and previous_turn["status"] == "verified"
                           and previous_turn["probe"].rework == probe.rework)
-                level = regression_level(design_witness, candidate_answer) if linked else None
-                measured = level is not None
-                tradeoff = level == 3
+                measured = linked and regression_level(design_witness, candidate_answer) == 2
                 if measured:
                     refs.extend(r for r in probe.evidence if r["type"] == "answer" and r["turn"] == turn - 1)
                     assessment = "The regression prediction matches the current code, and the plan compares a measurable cost."
-                    if tradeoff:
-                        assessment = "The two caller requirements match the competing results of the current and previous revisions."
                 else:
                     assessment = "Give the correct current result, a metric and workloads for comparing the designs."
                 supported = measured
@@ -274,7 +269,7 @@ class Conversation:
             refs.append({"type": "answer", "turn": turn, "quote": candidate_answer})
         self.turns.append(dict(turn=turn, probe=probe, answer=candidate_answer,
                                status=status, assessment=assessment, evidence=refs, linked_change=linked_change,
-                               review=review, demonstrated=demonstrated, measured=measured, tradeoff=tradeoff, gaps=gaps,
+                               review=review, demonstrated=demonstrated, measured=measured, gaps=gaps,
                                related_turn=change[0]["turn"] if change else None))
         if probe.example and status == "verified" and turn < LIMIT:
             change = changed_guard(probe, turn)
@@ -338,10 +333,8 @@ class Conversation:
                 if status == "verified":
                     case, _ = regression_case(design_witness)
                     question = (f"{case}, give the expected current result. Start with "
-                                  f"'{case}, expect <result>.' Which callers benefit and which lose out? "
-                                  "Use ‘The current version supports callers needing <result> but breaks callers "
-                                  "expecting <other result>. I would compare the current version against the "
-                                  "previous version and measure <metric> at different workload sizes.’")
+                                f"'{case}, expect <result>.' What would you compare, and how would you "
+                                "measure the difference across workloads?")
                     if design_witness[-1] == "short_circuit":
                         question = (f"{case}, give the expected current result. Start with "
                                     f"'{case}, expect <result>.' How would you compare the two versions? "
@@ -381,16 +374,14 @@ class Conversation:
                         prompt = (f"How would you measure the cost of {term[0]} separately from the rest "
                                   "of the work, and what result would make you change the design?")
                     elif probe.design_subject:
-                        prompt = (f"Which specific alternative would you compare with {probe.design_subject}, "
-                                  "what cost would you measure, and how would you vary the workload?")
+                        prompt = ("What other approach would give the same result? How would you compare "
+                                  "the costs of the two approaches as the workload changes?")
                 if demonstrated and getter:
                     prompt = review["missing"]
                 elif probe.topic.startswith("call ") and review["grade"] == "partial":
-                    name = probe.topic.split()[1]
-                    prompt = f"Give one input to {name} and walk me through its effect on that input."
+                    prompt = "Give an example input and walk me through what the call does with it."
                 if probe.topic.startswith("flag not ") and "empty" in candidate_answer.casefold():
-                    flag = probe.topic.split()[2]
-                    prompt = f"Which value must be empty for the branch to run, and what happens when {flag} is empty?"
+                    prompt = "What does the condition check, and what happens if that value is empty?"
                 if probe.area == "ownership" and disclaims_project(candidate_answer):
                     prompt = "Do you mean you made no contribution to this project, or only that someone else owned this part?"
                 trace = None

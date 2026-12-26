@@ -43,7 +43,8 @@ class GuardClarificationTests(unittest.TestCase):
                     self.assertIn("triggers", result["follow_up"])
                 model.comparison.assert_not_called()
                 question, code, text = model.review.call_args.args
-                self.assertIn("stock", question)
+                self.assertIn("which integer values", question)
+                self.assertNotIn("stock", question)
                 self.assertIn("if stock >= 12:", code)
                 self.assertEqual(answer, text)
                 self.assertEqual(model.review.call_args.kwargs["guard_line"], 2)

@@ -91,7 +91,7 @@ class CounterfactualTests(TestCase):
                     reply = "17, yes, no"
                 elif "equals 17" in text:
                     reply = "yes"
-                elif "condition on quantity" in text:
+                elif system.remaining[0].topic == "branch quantity >= 17":
                     reply = "quantity >= 17"
                 else:
                     reply = "I don't know."

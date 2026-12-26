@@ -134,7 +134,8 @@ class EditEffectTests(unittest.TestCase):
                 q = system.suggest()
                 if answer:
                     self.assertIn("lookup.py line 2", q["question"])
-                    self.assertIn("fetch_cached", q["question"])
+                    self.assertIn("what does the change", q["question"])
+                    self.assertNotIn("fetch_cached", q["question"])
                 else:
                     self.assertNotIn("lookup.py line 2", q["question"])
                 if expected:

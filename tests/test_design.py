@@ -25,12 +25,12 @@ TRADEOFF = ("For n = 4, expect 9. The current guard supports callers needing 9 b
 
 @patch("src.interview.session.configured", return_value=None)
 class DesignTests(unittest.TestCase):
-    def test_compatibility_tradeoff_stays_separate_from_ownership(self, configured):
+    def test_caller_template_cannot_earn_level_three(self, configured):
         with prepare(GUARD_CASE, legacy=False) as base:
             for answer, expected in (
-                    (TRADEOFF, 3),
+                    (TRADEOFF, None),
                     ("For n = 4, expect 9. Callers who need 9 benefit, but callers expecting 2 lose out. "
-                     "I'd measure latency at different batch sizes and compare the new version with the old one.", 3),
+                     "I'd measure latency at different batch sizes and compare the new version with the old one.", None),
                     ("For n = 4, expect 9. Callers who need 2 benefit, but callers expecting 9 lose out. "
                      "I'd measure latency at different batch sizes and compare the new version with the old one.", None),
                     ("For n = 4, expect 9. Callers who need 9 benefit, but callers expecting 2 lose out. "
@@ -47,7 +47,8 @@ class DesignTests(unittest.TestCase):
                     system = deepcopy(base)
                     system.asked(system.suggest()["question"])
                     system.record(PREDICTION)
-                    self.assertIn("Which callers benefit", system.suggest()["question"])
+                    self.assertIn("measure the difference", system.suggest()["question"])
+                    self.assertNotIn("callers", system.suggest()["question"])
                     system.asked(system.suggest()["question"])
                     system.record(answer)
                     report = system.report()
@@ -79,7 +80,7 @@ class DesignTests(unittest.TestCase):
                 self.assertEqual(report["skills"]["understanding"]["level"], 2)
                 self.assertEqual(report["skills"]["ownership"]["level"], 1)
                 outcomes.append((report["verdict"], report["skills"]["design_reasoning"]["level"]))
-            self.assertEqual(outcomes, [("Inconclusive", 2), ("Inconclusive", 3)])
+            self.assertEqual(outcomes, [("Inconclusive", 2), ("Inconclusive", None)])
 
     def test_complex_body_uses_only_the_verified_condition(self, configured):
         before = "def handle(n):\n    if n > 6:\n        notify(n)\n    return fetch(n)\n"
@@ -89,7 +90,7 @@ class DesignTests(unittest.TestCase):
             self.assertIn("condition pass", first)
             self.assertNotIn("return", first)
             for answer, expected in (
-                    ("Before it skipped, now it runs because the new condition includes the input.", 3),
+                    ("Before it skipped, now it runs because the new condition includes the input.", 2),
                     ("Before it skipped, now it runs because the new condition excludes the input.", None),
                     ("Before it ran, now it skips because the new condition includes the input.", None)):
                 system = deepcopy(base)
@@ -97,8 +98,7 @@ class DesignTests(unittest.TestCase):
                 reply = system.record(answer)
                 if reply["follow_up"]:
                     system.asked(reply["follow_up"])
-                    system.record("When n = 6, expect the branch to run. The current guard supports callers "
-                                  "needing the branch to run but breaks callers expecting the branch to skip. "
+                    system.record("When n = 6, expect the branch to run. "
                                   "I would compare the current guard against the previous guard and "
                                   "benchmark latency at varying input sizes.")
                 report = system.report()
@@ -136,10 +136,23 @@ class DesignTests(unittest.TestCase):
                         self.assertEqual({r["turn"] for r in design["evidence"] if r["type"] == "answer"}, {1, 2})
                         self.assertEqual({r["type"] for r in design["evidence"]}, {"code", "commit", "answer"})
 
-    def test_opaque_change_uses_a_current_source_question(self, configured):
+    def test_opaque_change_uses_history_before_fallback(self, configured):
+        with prepare(CASES[0], legacy=False) as base:
+            probe = base.remaining[0]
+            self.assertIn(probe.rework["sha"], probe.question)
+            self.assertIn("How did the behavior change?", probe.question)
+            self.assertFalse(probe.effect)
+            base.asked(probe.question)
+            base.record("The change made it faster.")
+            self.assertIsNone(base.report()["skills"]["design_reasoning"]["level"])
+            self.assertEqual(base.report()["verdict"], "Inconclusive")
+
+    @patch("src.intelligence.claim_verification.latest_rework", return_value=None)
+    def test_current_source_question_without_history(self, configured, _):
         with prepare(CASES[0], legacy=False, expect_rework=False) as base:
             first = base.suggest()["question"]
-            self.assertIn("compare read", first)
+            self.assertIn("what does the code", first)
+            self.assertNotIn("compare read", first)
             for answer, level in (
                     ("I would compare read against chunked iteration and benchmark peak memory at varying input sizes.", 2),
                     ("I would compare caching against a database and benchmark latency at varying input sizes.", None),
