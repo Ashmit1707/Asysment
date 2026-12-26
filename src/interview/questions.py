@@ -39,14 +39,14 @@ class Probe:
 def prompt(topic):
     kind = topic.partition(" ")[0]
     if kind == "call":
-        return "Which function or method is called here, and what does it do?"
+        return "What purpose does this call serve in the surrounding code?"
     if kind == "flag":
-        return "What value does this condition check, and when does the branch run?"
+        return "When does this branch run?"
     if kind == "rate":
-        return "How does this calculation use the input, and what limits the result?"
+        return "How does this calculation turn the input into the final amount?"
     if kind == "filter":
-        return "Which items does this filter keep, and which does it leave out?"
-    return "What does this comparison test, and which integer values make the branch run?"
+        return "Which items does this filter keep?"
+    return "For which integer values does this branch run?"
 
 
 def boundary(topic):
@@ -66,26 +66,20 @@ def guard_clarification(topic, label):
     integer = INTEGER_GUARD.fullmatch(topic)
     flag = FLAG_GUARD.fullmatch(topic)
     if integer and len(integer[3]) <= 100:
-        task = ("What number does the condition compare against? Say whether the branch runs "
-                "one below it, at it, and one above it. Reply with the threshold and three "
-                "yes/no answers, separated by commas.")
+        task = "Which values make the branch run near the cutoff?"
     elif flag:
-        task = ("Does the branch run when the value is truthy or falsy? "
-                "Then predict whether it runs for an empty string and for a nonempty string. "
-                "Reply with truthy/falsy and two yes/no answers, separated by commas.")
+        task = "How does the branch behave for an empty string compared with a nonempty string?"
     else:
         return None
     if integer and label in ("below", "above"):
-        focus = "Check whether the cutoff itself is included."
+        return "Which values trigger the branch, including the cutoff itself?"
     elif integer and label in ("equal", "unequal"):
-        focus = "Compare an exact match with values on either side."
+        return "How does an exact match differ from values on either side of the cutoff?"
     elif flag and label in ("truthy", "falsy"):
-        focus = "Check which state activates the branch."
+        return "Which of an empty string and a nonempty string triggers the branch?"
     elif label == "effect":
-        focus = "What triggers that behavior?"
-    else:
-        focus = "Walk through the cited condition."
-    return focus + " " + task
+        return "What triggers that behavior at the cutoff?" if integer else task
+    return task
 
 
 def changed_guard(probe, turn=0):
@@ -96,7 +90,7 @@ def changed_guard(probe, turn=0):
         old = f"not {name}" if flag[1] else name
         new = f"{name} is None" if flag[1] else f"{name} is not None"
         bound = None
-        inputs = 'one Python value from None, False, True, 0, 1, "", [] or {}'
+        inputs = 'a value such as None, False, 0, "" or []'
         change = f"if {old}: changes to if {new}:"
     elif match and len(match[3]) <= 100:
         name, old, number = match.groups()
@@ -108,8 +102,8 @@ def changed_guard(probe, turn=0):
         return None
     # An empty source topic keeps hypothetical predictions out of ownership conflicts.
     return Probe(probe.project, "understanding",
-                 f"{probe.project}: Suppose {change}. Choose {inputs} that changes whether the branch runs. "
-                 "Reply with the value, then yes/no before and yes/no after, separated by commas.",
+                 f"{probe.project}: Suppose {change}. How would you show the difference between "
+                 f"the two versions using {inputs}?",
                  "Check whether the candidate can design a regression case for a changed condition.",
                  tuple(r for r in probe.evidence if r["type"] == "code"),
                  retry=True, mutation=(name, old, new, bound), boundary_turn=turn)
@@ -136,9 +130,8 @@ def edit_design_probe(probe, refs):
     subject = next((name for name in words if name not in old), words[0])
     ref = next(r for r in refs if r["type"] == "code")
     return Probe(probe.project, "design_reasoning",
-                 f"In {probe.project}, what does the change at {ref['path']} line {ref['start_line']} do? "
-                 "How else could you get the same result, and how would you measure the cost of each approach "
-                 "as the workload changes?",
+                 f"In {probe.project}, how would you compare the cost of the change at {ref['path']} "
+                 f"line {ref['start_line']} with an alternative as the workload grows?",
                  "Compare alternatives for the verified edit.", tuple(refs),
                  design_subject=subject, design_anchor=line)
 
@@ -157,13 +150,13 @@ def make_probes(projects):
         anchor = facts[topics[0]] if topics else next(iter(facts.values()), None)
         refs = (anchor,) if anchor else ()
         location = " ".join(anchor["path"].split()) if anchor else "the implementation"
-        own = f"Which change did you personally make in {location}, and how did you check it?"
+        own = f"Which change did you personally make in {location}?"
         reason = "Establish the candidate's own contribution with a reproducible example."
         for s in statements:
             if "possible source credit" in s["text"]:
-                own = "What did you adapt from existing material, and which part did you change yourself?"
+                own = "What did you change yourself when adapting the existing work?"
             elif "different author addresses" in s["text"]:
-                own = "Which change was yours, and how did it interact with another contributor's work?"
+                own = "Which change was yours in this shared project?"
             elif "as unfinished" in s["text"]:
                 feature = s["text"].split()[3]
                 own = f"The README leaves {feature} unchecked. Which revision contains your work on it?"
@@ -176,7 +169,7 @@ def make_probes(projects):
         if missing:
             term = missing["text"].rsplit(": ", 1)[1]
             own = (f"Your resume mentions {term}. I could not find it in the code or its history. "
-                   "Where is it implemented, and what part did you write?")
+                   "Where can I find your implementation?")
             refs, reason = tuple(missing["evidence"]), "Check a claim the repository does not show."
         ownership.append(Probe(name, "ownership", f"{name}: {own}", reason, refs))
         if not anchor:
@@ -188,7 +181,7 @@ def make_probes(projects):
                 f"{name} ({' '.join(ref['path'].split())}): line {ref['start_line']}: {question}", "Check the explanation against the implementation.",
                 (ref,), topic, choices=tuple(project.get("operation_choices", ())) if topic.startswith("call ") else ()))
         if not topics:
-            technical.append(Probe(name, "understanding", f"In {name}, what input reaches {location} and what comes out?",
+            technical.append(Probe(name, "understanding", f"In {name}, how does {location} process its input?",
                                     "Trace the actual data flow.", (anchor,)))
         rework = next((s for s in statements if s["text"].endswith("replaced earlier code.")), None)
         if rework:
@@ -198,8 +191,7 @@ def make_probes(projects):
             history_question = (effect_question(name, ref["path"], ref["start_line"], witness, personal=False)
                                 if witness else
                                 f"In {name}, commit {sha} changed {' '.join(ref['path'].split())} "
-                                f"at line {ref['start_line']}. How did the behavior change? "
-                                "What did that improve, what was the downside, and how else could you solve it?")
+                                f"at line {ref['start_line']}. What problem did this change solve?")
             design.append(Probe(name, "design_reasoning",
                 history_question, "Ask about a decision recorded in the project history.", (ref,),
                 rework=change, effect=witness))
@@ -208,8 +200,8 @@ def make_probes(projects):
             if topics[0].startswith("flag not "):
                 subject = topics[0].split()[2]
             design.append(Probe(name, "design_reasoning",
-                f"In {name}, what does the code at {location} line {anchor['start_line']} do? "
-                "How else could you get the same result, and what would you measure as the workload grows?",
+                f"In {name}, how would you compare the cost of the approach at {location} "
+                f"line {anchor['start_line']} with an alternative as the workload grows?",
                 "Check a measurable design comparison tied to the current implementation.", (anchor,),
                 design_subject=subject))
         else:
@@ -221,11 +213,11 @@ def make_probes(projects):
         match = next((s for s in matches if any(e in facts.values() and e.get("path") == location
                      for e in s["evidence"])), None) or next(iter(matches), None)
         if failed:
-            jobs.append(Probe(name, "job_fit", f"In {name}, how would you isolate the first build failure and confirm the fix?",
+            jobs.append(Probe(name, "job_fit", f"In {name}, how would you isolate the first build failure?",
                               "The supplied build failed. Check debugging practice.", tuple(failed["evidence"]) + (anchor,)))
         elif match:
             skill = match["text"][6:].split(" using ")[0].rstrip(".")
-            jobs.append(Probe(name, "job_fit", f"Using {name}, what test would demonstrate your work on {skill}?",
+            jobs.append(Probe(name, "job_fit", f"Which test in {name} would demonstrate this skill: {skill}?",
                               "Connect a job requirement to an observable result.", tuple(match["evidence"])))
         else:
             jobs.append(Probe(name, "job_fit", f"In {name}, which regression test would you add for {location}?",

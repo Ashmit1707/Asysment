@@ -45,8 +45,14 @@ def normalize_predicate(probe, text):
 def prediction(mutation, text):
     name, old, new, bound = mutation
     literal = r"""none|false|true|0|1|""|''|\[\]|\{\}""" if bound is None else r"[+-]?[0-9]{1,100}"
+    text = text.lower().strip()
     match = re.fullmatch(rf"(?:{re.escape(name.lower())}\s*=\s*)?({literal})\s*[:,]\s*"
-                         r"(yes|no|true|false)\s*(?:,|->|→)\s*(yes|no|true|false)\.?", text.lower().strip())
+                         r"(yes|no|true|false)\s*(?:,|->|→)\s*(yes|no|true|false)\.?", text)
+    if not match:
+        outcome = r"(runs|skips|does not run|doesn't run)"
+        match = re.fullmatch(rf"(?:at |for |with )?(?:{re.escape(name.lower())}\s*=\s*)?({literal}),? "
+                             rf"(?:the branch |it )?{outcome} (?:before|originally),? "
+                             rf"(?:but |and )(?:it )?{outcome} (?:after|afterward|now)\.?", text)
     if not match:
         return None
     if bound is None:
@@ -56,14 +62,14 @@ def prediction(mutation, text):
     else:
         value = int(match[1])
         actual = [COMPARE[op](value, bound) for op in (old, new)]
-    predicted = [word in ("yes", "true") for word in match.groups()[1:]]
+    predicted = [word in ("yes", "true", "runs") for word in match.groups()[1:]]
     return value, actual, predicted
 
 
 def check_prediction(mutation, text):
     result = prediction(mutation, text)
     if not result:
-        return "unclear", "Give one value and two comma-separated yes/no predictions in before, after order."
+        return "unclear", "The example needs to show how both versions behave for the same input."
     value, actual, predicted = result
     name, old, new, bound = mutation
     if bound is not None:
@@ -80,7 +86,7 @@ def check_prediction(mutation, text):
 def check_guard_trace(topic, text):
     """Verify the supplied threshold and all predictions as a single claim."""
     first, *outputs = [part.strip() for part in text.rstrip(".!").split(",")]
-    unclear = "unclear", "Give the trigger and every requested yes/no prediction in order."
+    unclear = "unclear", "The example needs to explain when the branch runs."
     if any(value not in ("yes", "no", "true", "false") for value in outputs):
         return unclear
     predicted = [v in ("yes", "true") for v in outputs]

@@ -36,7 +36,7 @@ class ContextTests(unittest.TestCase):
                 reply = self.answer(answer, "What does dispatch do?")
                 self.assertEqual(self.level(), 1)
                 self.assertEqual(reply["review"]["grade"], "partial")
-                self.assertIn("what the call does", reply["follow_up"])
+                self.assertIn("What does the call do", reply["follow_up"])
                 self.assertNotIn("dispatch", reply["follow_up"])
 
     def test_source_arguments_and_library_effects(self):

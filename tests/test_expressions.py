@@ -67,9 +67,9 @@ class ExpressionTests(unittest.TestCase):
             system = Interviewer()
             system.start(**params)
             cases = [
-                ("Who gets denied access?", "Anyone who asks", "non-admins", "truthy"),
+                ("Who gets denied access?", "Anyone who asks", "non-admins", "empty string"),
                 ("How is the discount calculated?", "10% of cart total",
-                 "Minimum of the cart total's 10 percent and 500", "percentage"),
+                 "Minimum of the cart total's 10 percent and 500", "limit"),
                 ("What happens to inactive users?", "Nothing", "We keep only active users", "items"),
             ]
             for n, (question, incomplete, correct, hint) in enumerate(cases, 1):

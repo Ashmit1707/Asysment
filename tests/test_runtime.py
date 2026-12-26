@@ -52,7 +52,7 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(report["verdict"], "Inconclusive")
                 self.assertEqual(report["skills"]["understanding"]["level"], 1 if status == "verified" else None)
                 if status == "verified":
-                    self.assertIn("Which function or method", self.system.suggest()["question"])
+                    self.assertIn("What purpose does this call serve", self.system.suggest()["question"])
 
     def test_spoken_identifiers_require_the_direction_of_the_change(self):
         from src.interview.evaluation import check_edit
@@ -169,6 +169,28 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(report["skills"]["ownership"]["level"], 1)
         self.assertIsNone(report["skills"]["understanding"]["level"])
         self.assertEqual(report["verdict"], "Inconclusive")
+
+    def test_declining_moves_to_the_next_planned_topic(self):
+        for answer in ("I don't know.", "I don’t know", "I do not know.", "No idea."):
+            with self.subTest(answer=answer):
+                self.start()
+                for _ in range(3):
+                    original = self.system.remaining[0]
+                    expected = self.system.remaining[1].question
+                    reply = self.answer(answer)
+                    self.assertEqual(reply["follow_up"], expected)
+                    self.assertNotEqual(original.question, expected)
+                    self.assertFalse(self.system.remaining[0].retry)
+                self.assertEqual(self.system.report()["verdict"], "Inconclusive")
+
+    def test_declining_a_claimed_line_does_not_repeat_the_planned_question(self):
+        self.start()
+        self.answer(f"I changed inventory.py in {self.sha} at line 2.")
+        topic = self.system.remaining[0].topic
+        self.assertTrue(topic.startswith("branch "))
+        self.answer("I don't know.")
+        self.assertFalse(any(p.topic == topic for p in self.system.remaining))
+        self.assertEqual(self.system.suggest()["area"], "design_reasoning")
 
     def test_revision_does_not_override_attribution(self):
         for template in ['Someone said "I wrote {}"', "If I wrote {}, it was last year.",

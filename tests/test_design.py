@@ -47,7 +47,7 @@ class DesignTests(unittest.TestCase):
                     system = deepcopy(base)
                     system.asked(system.suggest()["question"])
                     system.record(PREDICTION)
-                    self.assertIn("measure the difference", system.suggest()["question"])
+                    self.assertIn("measure the cost", system.suggest()["question"])
                     self.assertNotIn("callers", system.suggest()["question"])
                     system.asked(system.suggest()["question"])
                     system.record(answer)
@@ -87,7 +87,7 @@ class DesignTests(unittest.TestCase):
         case = dict(path="worker.py", line=2, before=before, after=before.replace("n > 6", "n >= 6"))
         with prepare(case, legacy=False) as base:
             first = base.suggest()["question"]
-            self.assertIn("condition pass", first)
+            self.assertIn("what problem did this change solve", first)
             self.assertNotIn("return", first)
             for answer, expected in (
                     ("Before it skipped, now it runs because the new condition includes the input.", 2),
@@ -109,7 +109,7 @@ class DesignTests(unittest.TestCase):
         with prepare(GUARD_CASE, legacy=False) as base:
             first = base.suggest()["question"]
             self.assertIn("n = 4", first)
-            self.assertIn("before the edit", first)
+            self.assertIn("what problem did this change solve", first)
             for prediction, plan, expected in (
                     (PREDICTION, TEST_PLAN, 2),
                     (PREDICTION, TEST_PLAN.replace("expect 9", "expect 2"), None),
@@ -124,7 +124,7 @@ class DesignTests(unittest.TestCase):
                     if prediction != PREDICTION:
                         self.assertIsNone(review["follow_up"])
                         continue
-                    self.assertIn("expected current result", review["follow_up"])
+                    self.assertIn("alternative", review["follow_up"])
                     system.asked(review["follow_up"])
                     system.record(plan)
                     report = system.report()
@@ -140,18 +140,37 @@ class DesignTests(unittest.TestCase):
         with prepare(CASES[0], legacy=False) as base:
             probe = base.remaining[0]
             self.assertIn(probe.rework["sha"], probe.question)
-            self.assertIn("How did the behavior change?", probe.question)
+            self.assertIn("What problem did this change solve?", probe.question)
             self.assertFalse(probe.effect)
             base.asked(probe.question)
-            base.record("The change made it faster.")
+            reply = base.record("The change made it faster.")
+            self.assertIn("trade-off", reply["follow_up"])
             self.assertIsNone(base.report()["skills"]["design_reasoning"]["level"])
             self.assertEqual(base.report()["verdict"], "Inconclusive")
+
+    def test_history_follow_up_uses_both_answers(self, configured):
+        with prepare(CASES[0], legacy=False) as system:
+            system.model = Mock()
+            system.model.extract_design.return_value = ROLES
+            problem, benefit, alternative = CASES[0]["answers"][0][1].split(". ", 2)
+            first = system.suggest()["question"]
+            self.assertEqual(first.count("?"), 1)
+            system.asked(first)
+            follow_up = system.record(problem + ".")["follow_up"]
+            self.assertIn("trade-off", follow_up)
+            self.assertEqual(follow_up.count("?"), 1)
+            system.asked(follow_up)
+            system.record(benefit + ". " + alternative)
+            design = system.report()["skills"]["design_reasoning"]
+            self.assertEqual(design["level"], 3)
+            self.assertEqual({e["turn"] for e in design["evidence"] if e["type"] == "answer"}, {1, 2})
+            self.assertEqual(system.report()["verdict"], "Inconclusive")
 
     @patch("src.intelligence.claim_verification.latest_rework", return_value=None)
     def test_current_source_question_without_history(self, configured, _):
         with prepare(CASES[0], legacy=False, expect_rework=False) as base:
             first = base.suggest()["question"]
-            self.assertIn("what does the code", first)
+            self.assertIn("cost of the approach", first)
             self.assertNotIn("compare read", first)
             for answer, level in (
                     ("I would compare read against chunked iteration and benchmark peak memory at varying input sizes.", 2),

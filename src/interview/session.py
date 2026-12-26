@@ -14,8 +14,7 @@ from src.interview.context import (cited_line, getter_definition, measurement_pl
                                    review_answer, source_window)
 from src.interview.ownership import check_change, missing_artifacts
 from src.interview.edit_effect import assisted_effect, effect_question
-from src.interview.design import (current_design_plan, design_evidence, matches_rework,
-                                  regression_case, regression_level)
+from src.interview.design import current_design_plan, design_evidence, matches_rework, regression_level
 from src.inference.local import configured
 
 LIMIT = 10
@@ -91,6 +90,8 @@ class Conversation:
             raise ValueError("Call asked before record")
         self.pending = None
         turn = len(self.turns) + 1
+        declined = re.fullmatch(r"(?:i (?:don['’]t|do not) know|no idea)[.!?]*",
+                                candidate_answer.strip(), re.I)
         status, assessment = evaluate(probe, candidate_answer)
         if status == "unclear" and not probe.edit and not probe.effect and not (probe.trace_guard and "," in candidate_answer):
             # Ambiguous guards get one source-grounded review, never a model-supplied operator.
@@ -120,7 +121,7 @@ class Conversation:
                     refs.extend(r for r in probe.evidence if r["type"] == "answer" and r["turn"] == turn - 1)
                     assessment = "The regression prediction matches the current code, and the plan compares a measurable cost."
                 else:
-                    assessment = "Give the correct current result, a metric and workloads for comparing the designs."
+                    assessment = "The comparison needs a measurable cost across different workloads."
                 supported = measured
             else:
                 supported = valid_source and status == "verified"
@@ -174,17 +175,22 @@ class Conversation:
                 code += "\nDefinition: " + getter[1][:200]
             if candidate_answer.strip():
                 support.append(dict(type="answer", turn=turn, quote=candidate_answer))
-            # History questions use one bounded extraction, including on model abstention.
+            # History questions use the bounded design extractor instead of generic review.
             reviewer = None if probe.rework else self.model
             review, demonstrated = review_answer(probe, candidate_answer, support, code, reviewer, status, getter)
             if probe.rework and window and status == "unclear" and "independent technical" not in assessment:
-                spans = design_evidence(probe, candidate_answer, code, self.model, deadline)
+                prior = previous_turn if continuation and previous_turn["probe"].rework == probe.rework else None
+                spans = design_evidence(probe, candidate_answer, code, self.model, deadline,
+                                        previous=prior["answer"] if prior else None)
                 if spans:
                     commit = dict(type="commit", repo=probe.project, commit=probe.rework["commit"])
                     refs.append(commit)
+                    if prior:
+                        refs.extend(r for r in probe.evidence if r["type"] == "answer" and r["turn"] == turn - 1)
                     review = dict(grade="correct", confidence="medium", model="design_extracted",
                                   missing=None, evidence=refs + [
-                                      dict(type="answer", turn=turn, quote=span) for span in spans])
+                                      dict(type="answer", turn=turn, quote=span) for span in spans
+                                      if span in candidate_answer])
                     status = "verified"
                     assessment = "The explanation links the change to a benefit, a cost and an alternative."
             measured = (probe.area == "design_reasoning" and review["grade"] == "partial"
@@ -241,7 +247,7 @@ class Conversation:
                                     reason="Compare the two conditions under explicit input assumptions.")
                                 break
                         witness = ()
-                    task = ("What changed here compared with the parent revision? Describe the old and new behavior."
+                    task = ("How did this line change from the parent revision?"
                             if edit else topic_prompt(topic))
                     question = f"{probe.project} ({ref['path']}): line {ref['start_line']}: {task}"
                     follow = Probe(probe.project, "understanding", question,
@@ -250,15 +256,21 @@ class Conversation:
                                    "edit replacement" if edit else topic, edit=edit, operation=topic if edit else "",
                                    effect=witness)
                     if not edit:
-                        self.probes.append(follow)
+                        # Move a planned question to the claimed line's turn instead of asking twice.
+                        planned = next((p for p in self.remaining if p.project == probe.project
+                                        and p.topic == topic and p.evidence == (ref,)), None)
+                        if planned:
+                            self.remaining.remove(planned)
+                            follow = planned
+                        else:
+                            self.probes.append(follow)
                     self.remaining.insert(0, follow)
                 elif not probe.retry:
                     unseen = {(p.project, p.area) for p in self.remaining} - {
                         (t["probe"].project, t["probe"].area) for t in self.turns} - {(probe.project, probe.area)}
                     if LIMIT - turn > len(unseen):
                         self.remaining.insert(0, replace(probe, retry=True, evidence=tuple(refs),
-                            question=f"{probe.project}: Which line did you personally change in {named_path}? "
-                                     "Give the file, revision and line number.",
+                            question=f"{probe.project}: Which line did you personally change in {named_path}?",
                             reason="Locate a specific edit in the verified file history."))
         change = changed_answer(self.turns, probe, candidate_answer, status)
         if change:
@@ -271,6 +283,9 @@ class Conversation:
                                status=status, assessment=assessment, evidence=refs, linked_change=linked_change,
                                review=review, demonstrated=demonstrated, measured=measured, gaps=gaps,
                                related_turn=change[0]["turn"] if change else None))
+        if declined:
+            # Keep the answer and advance without scheduling a retry.
+            return self._feedback(assessment, refs, review)
         if probe.example and status == "verified" and turn < LIMIT:
             change = changed_guard(probe, turn)
             if change and not any(p.mutation and p.project == probe.project
@@ -291,7 +306,7 @@ class Conversation:
                 (t["probe"].project, t["probe"].area) for t in self.turns}
             if LIMIT - turn > len(unseen) + 1:
                 self.remaining.insert(0, replace(probe, retry=True, evidence=tuple(refs),
-                    question=f"{probe.project}: Which exact expression changed? Give the old line -> new line.",
+                    question=f"{probe.project}: How did the expression change in that revision?",
                     reason="Confirm the direction of the replacement before checking its effect."))
         elif probe.edit and status == "verified" and turn < LIMIT:
             for i, planned in enumerate(self.remaining):
@@ -329,25 +344,19 @@ class Conversation:
                 reserved = unseen
             elif any(t["probe"].area == "ownership" and disclaims_project(t["answer"]) for t in self.turns):
                 reserved.update((project, "confirmation") for project, area in unseen if area == "ownership")
-            if design_witness and LIMIT - turn > len(unseen):
-                if status == "verified":
-                    case, _ = regression_case(design_witness)
-                    question = (f"{case}, give the expected current result. Start with "
-                                f"'{case}, expect <result>.' What would you compare, and how would you "
-                                "measure the difference across workloads?")
-                    if design_witness[-1] == "short_circuit":
-                        question = (f"{case}, give the expected current result. Start with "
-                                    f"'{case}, expect <result>.' How would you compare the two versions? "
-                                    "Use ‘I would compare the current version against the previous version "
-                                    "and measure <metric> at different workload sizes.’")
+            if probe.rework and LIMIT - turn > len(unseen):
+                needs_follow_up = status == "verified" if design_witness else status == "unclear"
+                if needs_follow_up and candidate_answer.strip() and "independent technical" not in assessment:
+                    question = ("How would you measure the cost of an alternative as the workload changes?"
+                                if design_witness else "What trade-off would an alternative introduce?")
                     self.remaining.insert(0, replace(probe, retry=True, effect=(),
-                        question=question,
-                        reason="Check a proposed trade-off using the verified regression case.", evidence=tuple(refs)))
+                        question=f"{probe.project}: {question}",
+                        reason="Explore the cost of another approach to the same problem.", evidence=tuple(refs)))
             elif gaps and LIMIT - turn > len(unseen):
                 detail = ", ".join(gaps[:3])
                 self.remaining.insert(0, replace(probe, retry=True, evidence=tuple(refs),
                     question=f"{probe.project}: I couldn't locate {detail} in this checkout. "
-                             "Which file or revision contains the work, or was it in a separate repository?",
+                             "Where was that work done?",
                     reason="Clarify the repository scope before assessing the contribution."))
             elif status == "verified" and not demonstrated and boundary(probe.topic) and LIMIT - turn > len(unseen):
                 self.remaining.insert(0, replace(probe, retry=True, example=True,
@@ -355,33 +364,32 @@ class Conversation:
                     reason="Check whether the explanation transfers to a concrete input.", evidence=tuple(refs)))
             elif (not design_witness and (status != "verified" or (review and review["grade"] == "partial"))
                   and LIMIT - turn > len(reserved)):
-                clarify = {"ownership": "Which file and function did you change? Give a commit or a test input and expected result.",
+                clarify = {"ownership": "Which revision contains your change?",
                            "design_reasoning": "Which measurement would make you choose a different design?",
-                           "job_fit": "What exact input and expected result would you put in the regression test?",
-                           "understanding": "Which function and input demonstrate that behavior?"}
+                           "job_fit": "What outcome would that test check?",
+                           "understanding": "What example would demonstrate that behavior?"}
                 prompt = {
-                    "edit": "Show the old expression -> new expression. What did that change for a caller?",
-                    "call": "What input would you give this call, and what observable result would you expect?",
-                    "branch": "What comparison operator and threshold appear in the guard?",
-                    "flag": "Which flag is checked, and must it be true or false?",
-                    "filter": "Which items are kept, and which are excluded from the new list?",
-                    "rate": "What percentage is applied to which input, and is there a cap or floor?",
+                    "edit": "How did the expression change?",
+                    "call": "What would this call do with an example input?",
+                    "branch": "Which comparison controls the branch?",
+                    "flag": "What state makes the branch run?",
+                    "filter": "Which items are excluded from the new list?",
+                    "rate": "How does the calculation limit the result?",
                 }.get(probe.topic.partition(" ")[0], clarify[probe.area])
                 if probe.area == "design_reasoning":
                     term = re.search(r"\b(sort(?:ing)?|scanning|memory|disk|database|network|cpu)\b",
                                      candidate_answer.casefold())
                     if term:
                         prompt = (f"How would you measure the cost of {term[0]} separately from the rest "
-                                  "of the work, and what result would make you change the design?")
+                                  "of the work?")
                     elif probe.design_subject:
-                        prompt = ("What other approach would give the same result? How would you compare "
-                                  "the costs of the two approaches as the workload changes?")
+                        prompt = "How would you measure the cost of an alternative across different workloads?"
                 if demonstrated and getter:
-                    prompt = review["missing"]
+                    prompt = "Where does the later processing occur?"
                 elif probe.topic.startswith("call ") and review["grade"] == "partial":
-                    prompt = "Give an example input and walk me through what the call does with it."
+                    prompt = "What does the call do with an example input?"
                 if probe.topic.startswith("flag not ") and "empty" in candidate_answer.casefold():
-                    prompt = "What does the condition check, and what happens if that value is empty?"
+                    prompt = "What happens when the checked value is empty?"
                 if probe.area == "ownership" and disclaims_project(candidate_answer):
                     prompt = "Do you mean you made no contribution to this project, or only that someone else owned this part?"
                 trace = None
@@ -391,6 +399,9 @@ class Conversation:
                 self.remaining.insert(0, replace(probe, retry=True, trace_guard=bool(trace),
                     question=f"{probe.project}: {trace or prompt}",
                     reason="Resolve an open detail from the last answer.", evidence=tuple(refs)))
+        return self._feedback(assessment, refs, review)
+
+    def _feedback(self, assessment, refs, review):
         reply = {"assessment": assessment, "evidence": deepcopy(refs),
                  "follow_up": self.suggest()["question"]}
         if review:

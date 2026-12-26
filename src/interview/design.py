@@ -56,21 +56,23 @@ def regression_case(witness):
 
 
 def regression_level(witness, answer):
-    """Check the predicted result and a measurable comparison."""
+    """The previous turn verified the outcome. Check the proposed comparison."""
     if witness[0] not in ("bool_guard", "expr_return") and type(witness[3]) is str:
         return None
     if len(answer) > 512 or INJECTION_OR_UNCERTAIN.search(answer):
         return None
     case, expected = regression_case(witness)
-    prediction, _, explanation = " ".join(answer.casefold().split()).partition(". ")
-    if (prediction != f"{case.lower()}, expect {expected}" or not measurement_plan(explanation)
-            or not re.search(r"\b(?:compare|versus|against)\b", explanation)):
+    explanation = " ".join(answer.casefold().split())
+    # Older interviews repeated the prediction. Reject a conflicting restatement.
+    if explanation.startswith(f"{case.lower()}, expect "):
+        prediction, _, explanation = explanation.partition(". ")
+        if prediction != f"{case.lower()}, expect {expected}":
+            return None
+    if not measurement_plan(explanation) or not re.search(r"\b(?:compare|versus|against)\b", explanation):
         return None
     if witness[-1] == "short_circuit":
-        return 2 if re.fullmatch(
-            r"(?:i would|i'd) compare the current version against the previous version and "
-            r"measure (?:latency|throughput|peak memory|allocations|bytes) at different "
-            r"(?:input|workload|batch) sizes[.!]?", explanation) else None
+        return 2 if re.search(r"\b(?:current|new)\b", explanation) and re.search(
+            r"\b(?:previous|old)\b", explanation) else None
     # The prediction only establishes the result for the specified input.
     if re.search(r"\bcallers\b", explanation):
         return None
@@ -122,10 +124,14 @@ def current_design_plan(subject, answer, code, *, edited=False):
             and not re.fullmatch(rf"(?:the )?(?:same (?:implementation|design|code)|itself|{name})", proposal))
 
 
-def design_evidence(probe, answer, code, model, deadline):
+def design_evidence(probe, answer, code, model, deadline, *, previous=None):
     """Return only literal spans. Python owns the commit and line citations."""
     change = probe.rework
-    if not change or probe.retry or not model or len(answer) > 512 or monotonic() >= deadline:
+    if probe.retry:
+        if not previous:
+            return None
+        answer = previous + "\n" + answer
+    if not change or not model or len(answer) > 512 or monotonic() >= deadline:
         return None
     if not matches_rework(probe, code):
         return None

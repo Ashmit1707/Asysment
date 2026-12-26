@@ -36,7 +36,7 @@ class GuardClarificationTests(unittest.TestCase):
                 self.assertEqual(self.system.turns[-1]["status"], "unclear")
                 self.assertIsNone(self.system.report()["skills"]["understanding"]["level"])
                 self.assertNotIn("12", result["follow_up"])
-                self.assertIn("one above", result["follow_up"])
+                self.assertIn("cutoff", result["follow_up"])
                 if label == "BELOW":
                     self.assertIn("cutoff", result["follow_up"])
                 if label == "EFFECT":

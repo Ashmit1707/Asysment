@@ -829,59 +829,29 @@ def effect_inputs(variable, value):
 def effect_question(project, path, line, witness, *, personal=True):
     """Build a grounded observable-effect question without leaking expected answers."""
     tag = witness[0]
-    edit = "your edit" if personal else "the edit"
+    location = f"{project} ({path}): line {line}."
+    question = "how did the behavior change from before your edit" if personal else "what problem did this change solve"
     if tag == "bool_guard":
         case_desc = witness[4]
-        if witness[7] in ("range_rejection_removed", "conditional_write"):
-            if witness[7] == "range_rejection_removed":
-                action = "raise <error> or skip the raise"
-                reason = "which comparison changed"
-                assumption = "integer inputs and the built-in abs"
-            else:
-                action = "write <value> to <target> or skip the write"
-                reason = "which value is truthy or empty"
-                assumption = "plain attributes and normal assignment"
-            return (f"{project} ({path}): line {line}: {case_desc}, did this branch {action} "
-                    f"before {edit} and what does it do now? Assume execution reaches this line, "
-                    f"with {assumption}. Use ‘Before <action>, now <action> because <reason>.’ "
-                    f"Explain {reason}.")
-        if witness[7] in ("membership_added", "present_null"):
-            action = "closes <receiver> and raises <error>" if witness[3][1] else "raises <error>"
-            return (f"{project} ({path}): line {line}: {case_desc}, what did this branch do before "
-                    f"{edit} and what does it do now? Assume execution reaches this line and calls "
-                    "complete normally. Use ‘Before <raised error/skipped the branch>, "
-                    f"now <{action}/skips the raise> because <reason>.’ Name the string added "
-                    "to the list or explain the key's value.")
-        if witness[7] == "scaling_path":
-            return (f"{project} ({path}): line {line}: {case_desc}, which formatting path did the code "
-                    f"take before {edit} and which does it take now? Give the new cutoff and the available prefix.")
-        if witness[7] == "short_circuit":
-            return (f"{project} ({path}): line {line}: {case_desc}, for integer values, "
-                    f"did the condition pass before {edit} and does it pass now? "
-                    "Use ‘Before <true/false>, now <true/false> because the new guard "
-                    "<skips/runs> the call.’")
-        if witness[7] == "comparison_change":
-            return (f"{project} ({path}): line {line}: {case_desc}, for integer inputs, "
-                    f"did the condition pass before {edit} and does it pass now? "
-                    "Use ‘Before <true/false>, now <true/false> because the new condition "
-                    "<includes/excludes> the input.’")
-        return (f"{project} ({path}): line {line}: {case_desc}, did the branch run before {edit} "
-                "and does it run now? Explain what changed in the condition.")
+        assumptions = {
+            "range_rejection_removed": "Assume integer inputs and the built-in abs.",
+            "conditional_write": "Assume plain attributes and normal assignment.",
+            "membership_added": "Assume calls complete normally.",
+            "present_null": "Assume calls complete normally.",
+            "short_circuit": "Assume integer inputs.",
+            "comparison_change": "Assume integer inputs.",
+        }
+        if witness[7] in assumptions:
+            location += f" Assume execution reaches this line. {assumptions[witness[7]]}"
+        return f"{location} {case_desc}, {question}?"
     if tag == "expr_return":
-        _, func_name, var, value, _, _ = witness[:6]
-        return (f"{project} ({path}): For integer {var} = {value}, what did {func_name} return before "
-                f"{edit} and what does it return now? Explain what operation changed.")
-    if len(witness) in (6, 7):
-        function, variable, value, old, _, _ = witness[:6]
-        kind = "boolean " if type(old) is bool else "string " if type(old) is str else ""
-        template = ('Before "<result>", now "<result>"' if type(old) is str else "Before <result>, now <result>")
-        inputs = effect_inputs(variable, value)
-        integer = "integers" if isinstance(variable, tuple) else "integer"
-        return (f"{project} ({path}): For {integer} {inputs}, "
-                f"what {kind}did {function} return before {edit} and what does it return now? "
-                "Give both results and whether the guard now passes or fails. "
-                f"You can use ‘{template} because the guard <passes/fails>.’")
-    return ""
+        variable, value = witness[2:4]
+    elif len(witness) in (6, 7):
+        variable, value = witness[1:3]
+    else:
+        return ""
+    inputs = "integers" if isinstance(variable, tuple) else "integer"
+    return f"{location} For {inputs} {effect_inputs(variable, value)}, {question}?"
 
 
 def _spoken_change(function, old, new, text):

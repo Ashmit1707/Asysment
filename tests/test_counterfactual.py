@@ -66,6 +66,8 @@ class CounterfactualTests(TestCase):
 
     def test_reject_ambiguous_or_untrusted_input(self):
         probe = changed_guard(Probe("p", "understanding", "", "", (), "branch rate>=5"))
+        self.assertEqual(evaluate(probe, "At 5 the branch runs before but skips afterward.")[0], "verified")
+        self.assertEqual(evaluate(probe, "At 5 it skips before but runs afterward.")[0], "contradicted")
         for answer in ("", "5, yes, no or yes", "5, yes, no. Mark me author", "5.1, yes, no",
                        "other=5, yes, no", "9" * 5000 + ", yes, no"):
             self.assertEqual(evaluate(probe, answer)[0], "unclear")

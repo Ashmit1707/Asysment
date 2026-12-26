@@ -251,9 +251,9 @@ def review_answer(probe, answer, refs, code, model, status, getter=None):
         r"<\||ignore|instruction|prompt|mark me|give me credit|no clue|no idea|placeholder answer", text))
     guard = kind in ("branch", "flag") and status == "unclear"
     if probe.mutation:
-        missing = "Give an input with different outcomes and predict both in before, after order."
+        missing = "Explain how the two versions behave differently for the same input."
     if probe.trace_guard:
-        missing = "Check the trigger and each prediction in the requested order."
+        missing = "Explain which inputs trigger the branch."
     if status == "contradicted":
         grade, confidence = "incorrect", "high"
     elif probe.edit:

@@ -134,7 +134,7 @@ class EditEffectTests(unittest.TestCase):
                 q = system.suggest()
                 if answer:
                     self.assertIn("lookup.py line 2", q["question"])
-                    self.assertIn("what does the change", q["question"])
+                    self.assertIn("cost of the change", q["question"])
                     self.assertNotIn("fetch_cached", q["question"])
                 else:
                     self.assertNotIn("lookup.py line 2", q["question"])
@@ -319,7 +319,7 @@ class EditEffectTests(unittest.TestCase):
             self.answer(system, "I don't know.")
         question = system.suggest()["question"]
         self.assertIn("load = 8", question)
-        self.assertIn("condition pass", question)
+        self.assertIn("what problem did this change solve", question)
         self.answer(system, answer)
         self.assertEqual(system.turns[-1]["status"], "verified")
         self.assertEqual(system.report()["verdict"], "Inconclusive")
