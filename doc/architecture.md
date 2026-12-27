@@ -65,7 +65,7 @@ Percentage checks support a literal fractional multiplier and an optional nonneg
 
 ## Optional offline classifier
 
-The standard submission build uses rules. The two configurations gave identical results on the cross-candidate benchmark. The [latency report](../LATENCY.md) records the resource cost of each. To try the GPU image, build with BuildKit on Linux x86-64 and use an NVIDIA runtime.
+The standard submission build uses rules. The two configurations gave identical results on the cross-candidate benchmark. The [latency report](LATENCY.md) records the resource cost of each. To try the GPU image, build with BuildKit on Linux x86-64 and use an NVIDIA runtime.
 
 ```bash
 docker build --target gpu --build-arg MODEL_SIZE=1.5 -t asysment-gpu .

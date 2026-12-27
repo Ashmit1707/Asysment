@@ -38,4 +38,4 @@ python3 -m tools.ownership_holdout /tmp/holdout.csv
 python3 -m unittest discover -s tests -q
 ```
 
-Each CSV row records an interview. Blank skill scores mean unassessed. The depth columns apply only to the three profiles compared in the second ranking test. The GPU benchmark uses the local 1.5B model under WSL. [Docker latency](../../../LATENCY.md) comes from separate runs with the organizer demo script.
+Each CSV row records an interview. Blank skill scores mean unassessed. The depth columns apply only to the three profiles compared in the second ranking test. The GPU benchmark uses the local 1.5B model under WSL. [Docker latency](../../LATENCY.md) comes from separate runs with the organizer demo script.
