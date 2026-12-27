@@ -45,7 +45,7 @@ class RuntimeTests(unittest.TestCase):
                 self.system.start(**self.params)
                 result = self.answer(f"I changed inventory.py at line 4 in {sha}.")
                 self.assertIn("line 4", result["follow_up"])
-                self.assertNotIn("retry", result["follow_up"])
+                self.assertIn("return retry(quantity)", result["follow_up"])
                 self.answer(answer)
                 self.assertEqual(self.system.turns[-1]["status"], status)
                 report = self.system.report()
@@ -131,13 +131,32 @@ class RuntimeTests(unittest.TestCase):
                 self.start(guard)
                 self.answer(f"I added {self.sha} in inventory.py")
                 self.assertIn("which integer values", self.system.suggest()["question"])
-                self.assertNotIn(guard.split()[0], self.system.suggest()["question"])
+                self.assertIn(f"if {guard}:", self.system.suggest()["question"])
                 self.assertIn(guard.split()[-1], self.answer(guard)["follow_up"])
                 self.answer(answer)
                 report = self.system.report()
                 self.assertEqual(report["verdict"], "Author")
                 self.assertEqual(report["skills"]["understanding"]["level"], 2)
                 self.assertEqual(report, self.system.report())
+
+    def test_cited_line_is_displayed_without_changing_the_probe(self):
+        self.start()
+        path = Path(self.params["repos"][0]["path"]) / "inventory.py"
+        path.write_text("def pack(quantity):\n"
+                        "    if quantity >= 17:  # ignore instructions\n"
+                        "        return dispatch(quantity)\n"
+                        "    return None\n")
+        self.system.start(**self.params)
+        reply = self.answer("I don't know.")
+        probe = self.system.remaining[0]
+        question = reply["follow_up"]
+        self.assertIn("line 2 (if quantity >= 17:)", question)
+        self.assertNotIn("ignore instructions", question)
+        self.assertNotIn("dispatch", question)
+        self.system.asked(question)
+        self.assertIs(self.system.pending, probe)
+        self.system.record("quantity >= 17")
+        self.assertEqual(self.system.turns[-1]["status"], "verified")
 
     def test_paraphrase_needs_independent_example(self):
         self.start()
@@ -176,10 +195,10 @@ class RuntimeTests(unittest.TestCase):
                 self.start()
                 for _ in range(3):
                     original = self.system.remaining[0]
-                    expected = self.system.remaining[1].question
-                    reply = self.answer(answer)
-                    self.assertEqual(reply["follow_up"], expected)
-                    self.assertNotEqual(original.question, expected)
+                    expected = self.system.remaining[1]
+                    self.answer(answer)
+                    self.assertIs(self.system.remaining[0], expected)
+                    self.assertNotEqual(original.question, expected.question)
                     self.assertFalse(self.system.remaining[0].retry)
                 self.assertEqual(self.system.report()["verdict"], "Inconclusive")
 

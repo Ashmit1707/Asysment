@@ -5,11 +5,28 @@ import unittest
 
 from main import Interviewer
 from src.interview.questions import Probe
-from src.interview.context import library_effect, library_example, review_answer
+from src.interview.context import library_effect, library_example, question_with_excerpt, review_answer
 from tests.fixture import fixture
 
 
 class ContextTests(unittest.TestCase):
+    def test_excerpt_preserves_literals_and_caps_length(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path, source, expected in [
+                ("a.py", '  send("a#b", size // 2) # private', 'send("a#b", size // 2)'),
+                ("a.js", '  send("https://example.org") /* private */ // note', 'send("https://example.org")'),
+                ("a.cpp", "/* private\nmore */ run(); // note", "run();"),
+                ("a.py", "    send(" + "x" * 150 + ")", "send(" + "x" * 114 + "…"),
+            ]:
+                with self.subTest(path=path, source=source):
+                    (root / path).write_text(source)
+                    number = len(source.splitlines())
+                    ref = dict(type="code", repo="p", path=path, start_line=number, end_line=number)
+                    probe = Probe("p", "understanding", f"line {number}: Why?", "", (ref,))
+                    self.assertEqual(question_with_excerpt({"p": root}, probe),
+                                     f"line {number} ({expected}): Why?")
+
     def start(self, code=None):
         root = TemporaryDirectory()
         self.addCleanup(root.cleanup)

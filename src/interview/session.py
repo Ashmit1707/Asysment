@@ -11,7 +11,7 @@ from src.interview.questions import prompt as topic_prompt
 from src.interview.evaluation import evaluate, disclaims_project, prediction
 from src.interview.semantic import interpret
 from src.interview.context import (cited_line, getter_definition, measurement_plan, missing_delimiter,
-                                   review_answer, source_window)
+                                   question_with_excerpt, review_answer, source_window)
 from src.interview.ownership import check_change, missing_artifacts
 from src.interview.edit_effect import assisted_effect, effect_question
 from src.interview.design import current_design_plan, design_evidence, matches_rework, regression_level
@@ -64,7 +64,10 @@ class Conversation:
         if len(self.turns) >= LIMIT or not self.remaining:
             return {"question": None, "reason": "Question limit reached." if len(self.turns) >= LIMIT
                     else "The planned questions and available follow-ups are complete."}
-        return self.remaining[0].public()
+        probe = self.remaining[0]
+        suggestion = probe.public()
+        suggestion["question"] = question_with_excerpt(self.roots, probe)
+        return suggestion
 
     def asked(self, question):
         if self.pending or len(self.turns) >= LIMIT:
@@ -72,7 +75,7 @@ class Conversation:
         proposed = self.remaining[0] if self.remaining else None
         if proposed is None and self.mode == "ai_only":
             raise ValueError("No turn available")
-        if proposed and proposed.question == question:
+        if proposed and (proposed.question == question or question_with_excerpt(self.roots, proposed) == question):
             self.pending = self.remaining.pop(0)
         elif self.probes:
             self.pending = override(question, self.probes, proposed)

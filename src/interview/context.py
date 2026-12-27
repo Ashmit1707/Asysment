@@ -8,14 +8,21 @@ from src.interview.evaluation import UNCERTAIN
 from src.interview.semantic import interpret
 
 
-def source_window(roots, probe):
-    """Read only the neighborhood of an existing repository citation."""
-    ref = next((r for r in probe.evidence if r["type"] == "code"), None)
+def source_path(roots, ref):
     if not ref or ref["repo"] not in roots:
-        return None, ""
+        return None
     root = roots[ref["repo"]].resolve()
     path = (root / ref["path"]).resolve()
     if not path.is_relative_to(root) or not path.is_file():
+        return None
+    return path
+
+
+def source_window(roots, probe):
+    """Read only the neighborhood of an existing repository citation."""
+    ref = next((r for r in probe.evidence if r["type"] == "code"), None)
+    path = source_path(roots, ref)
+    if not path:
         return None, ""
     line = ref["start_line"]
     start = max(1, line - 2)
@@ -27,6 +34,44 @@ def source_window(roots, probe):
     source = "\n".join(f"{n}: {s.strip()[:240] if n == line and probe.design_anchor else s.rstrip()[:140]}"
                        for n, s in enumerate(lines, start))
     return dict(ref, start_line=start, end_line=start + len(lines) - 1), source
+
+
+def question_with_excerpt(roots, probe):
+    """Show the cited line without changing the question used for evaluation."""
+    question = probe.question
+    ref = next((r for r in probe.evidence if r["type"] == "code"), None)
+    if not ref:
+        return question
+    number = ref["start_line"]
+    marker = re.search(rf"\bline {number}\b", question)
+    if not marker:
+        return question
+    path = source_path(roots, ref)
+    if not path:
+        return question
+    try:
+        with path.open(errors="replace") as file:
+            if path.suffix.lower() == ".py":
+                source = next(islice(file, number - 1, None), "")
+                comments = r"#[^\n]*"
+            else:
+                # A block comment can start on an earlier line.
+                lines = list(islice(file, number))
+                if len(lines) != number:
+                    return question
+                source = "".join(lines)
+                comments = r"//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)"
+    except OSError:
+        return question
+    # Preserve quoted comment markers and Python floor division.
+    literals = r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\x60(?:\\.|[^\x60\\\n])*\x60)"""
+    clean = re.sub(literals + "|" + comments, lambda m: m[1] or " " + "\n" * m[0].count("\n"), source)
+    line = clean.removesuffix("\n").rpartition("\n")[2].strip()
+    if not line:
+        return question
+    if len(line) > 120:
+        line = line[:119].rstrip() + "…"
+    return question[:marker.end()] + " (" + line + ")" + question[marker.end():]
 
 
 def getter_definition(roots, probe):
