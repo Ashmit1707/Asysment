@@ -277,6 +277,8 @@ class RuntimeTests(unittest.TestCase):
         ordered = rank(self.params["job_description"], reports)["ranking"]
         self.assertEqual([r["candidate"] for r in ordered], ["z", "a"])
         self.assertIn("unresolved", ordered[0]["reason"])
+        self.assertIn("Report evidence from turn 1, turn 2.", ordered[0]["reason"])
+        self.assertIn("report has no grounded scores", ordered[1]["reason"])
         self.assertEqual(rank(self.params["job_description"], reports),
                          rank(self.params["job_description"], reports[::-1]))
         self.assertEqual(rank(self.params["job_description"], []), {"ranking": []})
