@@ -11,7 +11,7 @@ from src.interview.questions import prompt as topic_prompt
 from src.interview.evaluation import evaluate, disclaims_project, prediction
 from src.interview.semantic import interpret
 from src.interview.context import (cited_line, getter_definition, measurement_plan, missing_delimiter,
-                                   question_with_excerpt, review_answer, source_window)
+                                   question_with_excerpt, review_answer, shows_line, source_window)
 from src.interview.ownership import check_change, missing_artifacts
 from src.interview.edit_effect import assisted_effect, effect_question
 from src.interview.design import current_design_plan, design_evidence, matches_rework, regression_level
@@ -75,9 +75,7 @@ class Conversation:
         proposed = self.remaining[0] if self.remaining else None
         if proposed is None and self.mode == "ai_only":
             raise ValueError("No turn available")
-        self.shown_line = bool(proposed and proposed.question != question
-                               and question_with_excerpt(self.roots, proposed) == question)
-        if proposed and (proposed.question == question or self.shown_line):
+        if proposed and question in (proposed.question, question_with_excerpt(self.roots, proposed)):
             self.pending = self.remaining.pop(0)
         elif self.probes:
             self.pending = override(question, self.probes, proposed)
@@ -86,6 +84,7 @@ class Conversation:
                 (p.topic or p.area == self.pending.area))]
         else:
             self.pending = Probe("Project", "understanding", question, "Interviewer question.", ())
+        self.shown_line = shows_line(self.roots, self.pending, question)
         return {}
 
     def record(self, candidate_answer):

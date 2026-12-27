@@ -36,19 +36,11 @@ def source_window(roots, probe):
     return dict(ref, start_line=start, end_line=start + len(lines) - 1), source
 
 
-def question_with_excerpt(roots, probe):
-    """Show the cited line without changing the question used for evaluation."""
-    question = probe.question
-    ref = next((r for r in probe.evidence if r["type"] == "code"), None)
-    if not ref:
-        return question
+def source_line(roots, ref):
     number = ref["start_line"]
-    marker = re.search(rf"\bline {number}\b", question)
-    if not marker:
-        return question
     path = source_path(roots, ref)
     if not path:
-        return question
+        return ""
     try:
         with path.open(errors="replace") as file:
             if path.suffix.lower() == ".py":
@@ -58,20 +50,56 @@ def question_with_excerpt(roots, probe):
                 # A block comment can start on an earlier line.
                 lines = list(islice(file, number))
                 if len(lines) != number:
-                    return question
+                    return ""
                 source = "".join(lines)
                 comments = r"//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)"
     except OSError:
-        return question
+        return ""
     # Preserve quoted comment markers and Python floor division.
     literals = r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\x60(?:\\.|[^\x60\\\n])*\x60)"""
     clean = re.sub(literals + "|" + comments, lambda m: m[1] or " " + "\n" * m[0].count("\n"), source)
-    line = clean.removesuffix("\n").rpartition("\n")[2].strip()
+    return clean.removesuffix("\n").rpartition("\n")[2].strip()
+
+
+def excerpt(line):
+    return line[:119].rstrip() + "…" if len(line) > 120 else line
+
+
+def question_with_excerpt(roots, probe):
+    """Show the cited line without changing the question used for evaluation."""
+    question = probe.question
+    ref = next((r for r in probe.evidence if r["type"] == "code"), None)
+    if not ref:
+        return question
+    marker = re.search(rf"\bline {ref['start_line']}\b", question)
+    if not marker:
+        return question
+    line = excerpt(source_line(roots, ref))
     if not line:
         return question
-    if len(line) > 120:
-        line = line[:119].rstrip() + "…"
     return question[:marker.end()] + " (" + line + ")" + question[marker.end():]
+
+
+def shows_line(roots, probe, question):
+    ref = next((r for r in probe.evidence if r["type"] == "code"), None)
+    if not ref:
+        return False
+    line = source_line(roots, ref)
+    if not line:
+        return False
+    if re.search(rf"(?<!\w){re.escape(excerpt(line))}(?!\w)", question):
+        return True
+    # An interviewer can paste a condition without the language's surrounding syntax.
+    code = line.removesuffix(";").removesuffix(":")
+    if not code:
+        return False
+    if code.startswith("if "):
+        condition = code[3:].strip()
+        if not condition.isidentifier():
+            code = condition
+    parts = re.split(r"\s*(>=|<=|!=|==|<|>)\s*", code)
+    pattern = r"\s*".join(r"\s+".join(map(re.escape, part.split())) for part in parts)
+    return bool(re.search(rf"(?<!\w){pattern}(?!\w)", question))
 
 
 def getter_definition(roots, probe):

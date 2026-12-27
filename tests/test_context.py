@@ -158,7 +158,7 @@ class ContextTests(unittest.TestCase):
             self.assertNotIn("enqueue", self.model.operation.call_args.args[-1])
             self.assertEqual(self.level(), expected)
 
-    def test_alternative_ownership_requires_independent_support(self):
+    def test_design_cannot_complete_a_function_claim(self):
         self.start()
         reply = self.answer("I don't remember the commit but I implemented pack in inventory.py")
         self.assertIn(self.sha, str(reply["evidence"]))
@@ -168,8 +168,9 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(self.system.report()["verdict"], "Inconclusive")
         self.answer("I would use quantity batches under load because they save time but cost memory. "
                     "I compared runs and measured 20 ms versus 50 ms.")
-        self.assertEqual(self.level("design_reasoning"), 4)
-        self.assertEqual(self.system.report()["verdict"], "Author")
+        self.assertIsNone(self.level("design_reasoning"))
+        self.assertEqual(self.level("ownership"), 1)
+        self.assertEqual(self.system.report()["verdict"], "Inconclusive")
         self.start()
         self.answer("I implemented nonexistent in inventory.py")
         self.assertIsNone(self.level("ownership"))
@@ -186,9 +187,9 @@ class ContextTests(unittest.TestCase):
         self.assertIsNone(self.level("design_reasoning"))
         self.answer("I would cache quantity under load because it saves time but costs memory. I would test it.",
                     "Why this quantity threshold?")
-        self.assertEqual(self.level("design_reasoning"), 3)
+        self.assertIsNone(self.level("design_reasoning"))
 
-    def test_design_requires_a_tradeoff_and_comparable_measurements(self):
+    def test_self_reported_tradeoffs_and_comparisons_do_not_earn_design_credit(self):
         self.start()
         self.answer("quantity >= 17", "What condition governs quantity?")
         self.answer("yes")
@@ -198,7 +199,32 @@ class ContextTests(unittest.TestCase):
         rationale = ("Batching quantity saves time but adds memory overhead. "
                      "Under load I would use smaller chunks. I measured 7 ms versus ")
         self.answer(rationale + "10 MB.", "Why this quantity threshold?")
-        self.assertEqual(self.level("design_reasoning"), 3)
+        self.assertIsNone(self.level("design_reasoning"))
         self.answer(rationale + "20 ms.", "Why this quantity threshold?")
-        self.assertEqual(self.level("design_reasoning"), 4)
+        self.assertIsNone(self.level("design_reasoning"))
         self.assertEqual(self.system.report()["heuristics"][-2]["raw_value"], "7 ms, 20 ms")
+
+    def test_ownership_depends_on_the_code_in_the_asked_question(self):
+        for question, expected in [
+            ("When does if quantity >= 17: run?", "Inconclusive"),
+            ("What happens when quantity >= 17?", "Inconclusive"),
+            ("When does `quantity>=17` hold?", "Inconclusive"),
+            ("What condition governs quantity?", "Author"),
+        ]:
+            with self.subTest(question=question):
+                self.start()
+                self.answer(f"I changed inventory.py in {self.sha} at line 2.")
+                self.answer("quantity >= 17", question)
+                self.answer("yes")
+                self.assertEqual(self.level(), 2)
+                self.assertEqual(self.system.report()["verdict"], expected)
+
+    def test_design_cannot_promote_a_displayed_guard(self):
+        self.start()
+        self.answer(f"I changed inventory.py in {self.sha} at line 2.")
+        self.answer("quantity >= 17")
+        self.answer("yes")
+        self.answer("Batching quantity saves time but adds memory overhead.")
+        self.assertIsNone(self.level("design_reasoning"))
+        self.assertEqual(self.level("ownership"), 1)
+        self.assertEqual(self.system.report()["verdict"], "Inconclusive")
