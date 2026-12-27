@@ -34,7 +34,8 @@ def test_count_checks(claims, signals):
 def prepare_project(repo, build, bullets, needs):
     name = repo["name"]
     facts, pending, contributors, provenance, leads = scan(repo)
-    statements, claims = [], []
+    statements, claims, conflicts = [], [], []
+    missing = []
     build_ref = {"type": "build", "repo": name}
     signals = []
     for key in ("build_log_path", "run_output_path"):
@@ -79,6 +80,8 @@ def prepare_project(repo, build, bullets, needs):
             if not found["contradicted"]:
                 continue
             path, line = found["line"]
+            if found["term"] not in missing:
+                missing.append(found["term"])
             refs = [quote, dict(type="code", repo=name, path=path, start_line=line, end_line=line)]
             claims.append({"claim": f"{found['term']}: none in code or history; the README lists it as unfinished.",
                            "status": "contradicted", "evidence": refs})
@@ -86,6 +89,9 @@ def prepare_project(repo, build, bullets, needs):
         for check in test_count_checks([quote], signals):
             if check["matches"] is not None:
                 status = "verified" if check["matches"] else "contradicted"
+                if not check["matches"]:
+                    conflicts.append(f"For {name}, the resume says {check['claimed_count']} tests, "
+                                     f"but the test log shows {check['runner_count']}.")
                 if re.fullmatch(r"\d+ tests\.?", bullet, re.I):
                     unresolved.update(status=status, evidence=check["evidence"])
                 else:
@@ -126,7 +132,10 @@ def prepare_project(repo, build, bullets, needs):
         overview += " — " + ", ".join(features)
     relevance = ("Interview topics include " + ", ".join(label for label, _ in hits)
                  if hits else "No direct requirement match found. Ask about transferable skills.")
-    project = dict(name=name, repo=name, build_status=build["status"], claims=claims,
+    if missing:
+        conflicts.insert(0, f"The resume mentions {', '.join(missing)} for {name}. "
+                         "The README lists this work as unfinished, and it is missing from the code and its history.")
+    project = dict(name=name, repo=name, build_status=build["status"], claims=claims, conflicts=conflicts,
                    overview=overview, relevance=relevance, statements=statements)
     if rework:
         project["rework"] = rework

@@ -61,11 +61,12 @@ class Interviewer(Conversation):
                          dict(area="job_fit", focus=focus)])
         summary = "Review each project and clarify personal contributions."
         if projects:
-            summary = f"Start with {first['name']}. {first['relevance'].rstrip('.')}."
+            conflicts = [text for p in projects for text in p.pop("conflicts", [])]
+            summary = " ".join([*conflicts, f"Start with {first['name']}. {first['relevance'].rstrip('.')}."])
             if any("possible source credit" in s["text"] for p in projects for s in p["statements"]):
                 summary += " Clarify which parts were adapted from earlier work."
             if any("as unfinished" in s["text"] for p in projects for s in p["statements"]):
-                summary += " Reconcile unfinished features with the claimed revision."
+                summary += " Ask which commit contains the work listed as unfinished."
             alerts = [p["name"] for p in projects if p["build_status"] == "failure"]
             if alerts:
                 summary += " Failed builds: " + ", ".join(alerts) + "."

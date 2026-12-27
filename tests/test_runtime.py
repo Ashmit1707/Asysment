@@ -141,6 +141,25 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(report["skills"]["understanding"]["level"], 2)
                 self.assertEqual(report, self.system.report())
 
+    def test_brief_leads_with_contradicted_claims(self):
+        self.start()
+        root = Path(self.params["repos"][0]["path"])
+        (root / "README.md").write_text("- [ ] Kafka integration\n")
+        (root.parent / "resume.txt").write_text(
+            "Projects\nWarehouse\nhttps://example.org/warehouse\n- Added Kafka integration\n- Wrote 9 tests\n")
+        subprocess.run(["git", "add", "README.md"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "List unfinished work"], cwd=root, check=True)
+        brief = self.system.start(**self.params)
+        summary = brief["summary"]
+        self.assertTrue(summary.startswith("The resume mentions Kafka for warehouse."))
+        self.assertIn("README lists this work as unfinished", summary)
+        self.assertIn("the resume says 9 tests, but the test log shows 2", summary)
+        self.assertLess(summary.index("test log"), summary.index("Start with"))
+        self.assertNotIn("Reconcile", summary)
+        self.assertNotIn("claimed revision", summary)
+        self.assertNotIn("conflicts", brief["projects"][0])
+
     def test_cited_line_is_displayed_without_changing_the_probe(self):
         self.start()
         path = Path(self.params["repos"][0]["path"]) / "inventory.py"
