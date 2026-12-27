@@ -51,9 +51,32 @@ class GuardClarificationTests(unittest.TestCase):
                 follow = self.say("12, no, yes, yes")
                 model.review.assert_called_once()
                 self.assertEqual(follow["review"]["grade"], "correct")
-                self.assertEqual(self.system.report()["verdict"], "Author")
+                self.assertEqual(self.system.report()["verdict"], "Inconclusive")
                 self.assertEqual({e["turn"] for e in follow["evidence"] if e["type"] == "answer"}, {2, 3})
                 self.assertEqual(self.system.suggest()["area"], "design_reasoning")
+
+    def test_visible_guard_traces_are_understanding_only(self):
+        for condition, trace in [
+            ("stock < 12", "12, yes, no, no"),
+            ("stock <= 12", "12, yes, yes, no"),
+            ("stock > 12", "12, no, no, yes"),
+            ("stock >= 12", "12, no, yes, yes"),
+            ("stock == 12", "12, no, yes, no"),
+            ("stock != 12", "12, yes, no, yes"),
+            ("stock", "truthy, no, yes"),
+            ("not stock", "falsy, yes, no"),
+        ]:
+            with self.subTest(condition=condition):
+                self.start(condition)
+                self.assertIn(f"if {condition}:", self.system.suggest()["question"])
+                self.say("The condition determines whether the branch runs.")
+                self.assertTrue(self.system.remaining[0].trace_guard)
+                self.assertEqual(self.say(trace)["review"]["grade"], "correct")
+                report = self.system.report()
+                self.assertEqual(report["skills"]["understanding"]["level"], 2)
+                self.assertEqual(report["skills"]["ownership"]["level"], 1)
+                self.assertEqual(report["projects"][0]["verdict"], "Inconclusive")
+                self.assertEqual(report["verdict"], "Inconclusive")
 
     def test_guard_is_omitted_from_model_context(self):
         classifier = LocalClassifier(None)

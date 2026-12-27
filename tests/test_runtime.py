@@ -105,9 +105,10 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.system.report()["verdict"], "Inconclusive")
         self.answer("It checks when a shipment needs special handling.")
         self.answer("4, no, no, yes")
-        self.assertEqual(self.system.report()["verdict"], "Author")
+        self.assertEqual(self.system.report()["skills"]["understanding"]["level"], 2)
+        self.assertEqual(self.system.report()["verdict"], "Inconclusive")
         self.answer("quantity < 17", "What condition governs quantity?")
-        self.assertEqual(self.system.report()["verdict"], "Author")
+        self.assertEqual(self.system.report()["verdict"], "Inconclusive")
 
     def start(self, guard="quantity >= 17"):
         folder = TemporaryDirectory()
@@ -291,7 +292,7 @@ class RuntimeTests(unittest.TestCase):
         self.answer(f"I changed inventory.py in {self.sha}.")
         self.answer("It decides whether to dispatch the order.")
         self.answer("17, no, yes, yes")
-        self.assertEqual(self.system.report()["verdict"], "Author")
+        self.assertEqual(self.system.report()["skills"]["ownership"]["level"], 1)
         self.answer("I did not work on this project.", "What did you personally contribute to inventory.py?")
         report = self.system.report()
         self.assertIn("Turn 4 conflicts with turn 1", report["summary"])

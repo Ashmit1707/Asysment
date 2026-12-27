@@ -100,6 +100,7 @@ def project_result(project, turns):
     skills = {}
     demonstrated = []
     independent = []
+    needs_design = []
     for topic, turn in mechanisms.items():
         refs = turn["evidence"]
         example = next((t for t in turns if t["probe"].example and mechanism_key(t["probe"]) == topic
@@ -109,10 +110,13 @@ def project_result(project, turns):
                        unique(refs, example["evidence"] if example else []))
         demonstrated.append(result)
         # Reading a displayed line, even with a yes/no boundary check, cannot corroborate authorship.
-        # A verified revision effect uses the unseen parent. A full trace checks multiple inputs.
+        # A verified revision effect uses the unseen parent. A trace of a shown guard
+        # is computable from the question, even when every prediction is correct.
         probe = turn["probe"]
-        if topic[1:] not in shown or (probe.effect and not probe.edit) or probe.trace_guard:
+        if topic[1:] not in shown or (probe.effect and not probe.edit):
             independent.append(result)
+        elif not probe.trace_guard:
+            needs_design.append(result)
     skills["understanding"] = strongest(demonstrated)
     explained = {topic: result["evidence"] for topic, result in zip(mechanisms, demonstrated)
                  if result["level"] == 2}
@@ -133,7 +137,7 @@ def project_result(project, turns):
         design_link = skills["design_reasoning"]
         additional = (design_link["level"] or 0) >= 3 and any(ref in change["evidence"] for ref in design_link["evidence"]
                                                   if ref["type"] == "code")
-        eligible = demonstrated if additional else independent
+        eligible = independent + needs_design if additional else independent
         linked = [s for s in eligible if s["level"] == 2 and any(
             ref in change["evidence"] for ref in s["evidence"] if ref["type"] == "code")]
         if linked and change["linked_change"] and not gaps and (supplied or additional):
