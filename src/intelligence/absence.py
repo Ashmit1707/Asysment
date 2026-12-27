@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 
+from src.interview.heuristics import disclose
 from src.intelligence.code_analysis import LANGUAGES
 
 DOCS = (":(exclude,icase)*.md", ":(exclude,icase)*.rst", ":(exclude,icase)README*",
@@ -22,7 +23,13 @@ def named_terms(claim):
         word = match[0]
         capitals = sum(c.isupper() for c in word)
         starts = not claim[:match.start()].strip() or claim[:match.start()].rstrip().endswith((".", "!", "?"))
-        if len(word) < 3 or not capitals or (starts and capitals < 2):
+        skip = len(word) < 3 or not capitals or (starts and capitals < 2)
+        if capitals:
+            disclose("Resume term selection", f"{word}: {len(word)} characters, {capitals} capitals",
+                     "At least 3 characters and 2 capitals at sentence start, 1 elsewhere.",
+                     "Skip term." if skip else "Consider for repository lookup.",
+                     "absence.named_terms excludes short abbreviations and ordinary sentence capitalization.")
+        if skip:
             continue
         if word.lower() in {v.lower() for v in LANGUAGES.values()} or word in found:
             continue

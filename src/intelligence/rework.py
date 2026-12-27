@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 
+from src.interview.heuristics import disclose
 from src.intelligence.code_analysis import LANGUAGES, operations
 from src.interview.edit_effect import STR_COMPARISONS, edit_witness
 from src.interview.ownership import renames
@@ -64,15 +65,29 @@ def latest_rework(root, limit=100, *, require_effect=False):
     blame_cache = {}
     sources = {}
     checked = 0
+    widest = 0
+
+    def describe_search(result):
+        disclose(f"Revision selection for {root.name}",
+                 f"Largest side inspected: {widest} lines. Behavior checks: {checked}.",
+                 f"Up to 20 nontrivial lines per side, {WITNESS_LIMIT} behavior checks.",
+                 result, "rework.latest_rework limits the size and number of edits reviewed.")
 
     def source(revision, path):
         key = f"{revision}:{path}"
         if key not in sources:
             size = int(git("cat-file", "-s", key))
+            if size > 256_000:
+                disclose("Revision source size", size, "<= 256000 bytes", "Skip oversized snapshot.",
+                         "rework.latest_rework bounded source inspection.")
             sources[key] = git("show", key) if size <= 256_000 else ""
         return sources[key]
 
-    for sha in git("rev-list", "--no-merges", "--min-parents=1", f"--max-count={limit}", "HEAD").split():
+    revisions = git("rev-list", "--no-merges", "--min-parents=1", f"--max-count={limit}", "HEAD").split()
+    disclose(f"Revision search in {root.name}", len(revisions), f"At most {limit} recent non-merge revisions",
+             "Search newest first for " + ("a behavior change." if require_effect else "a surviving replacement."),
+             "rework.latest_rework bounded history search.")
+    for sha in revisions:
         patch = git("show", "--format=", "--no-ext-diff", "--no-textconv", "-M",
                     "--src-prefix=a/", "--dst-prefix=b/", "-U0", sha)
         moved = None
@@ -93,7 +108,11 @@ def latest_rework(root, limit=100, *, require_effect=False):
                 old, new = ([x[1:] for x in lines if x.startswith(c) and not TRIVIAL.match(x[1:])]
                             for c in "-+")
                 squash = lambda rows: "".join("".join(rows).split())
-                if not old or not new or max(len(old), len(new)) > 20 or squash(old) == squash(new):
+                if not old or not new:
+                    continue
+                width = max(len(old), len(new))
+                widest = max(widest, width)
+                if width > 20 or squash(old) == squash(new):
                     continue
                 witness = ()
                 if require_effect:
@@ -102,6 +121,7 @@ def latest_rework(root, limit=100, *, require_effect=False):
                     if not any(re.match(r"^\s*(?:if|return)\b", row) for row in new):
                         continue
                     if checked >= WITNESS_LIMIT:
+                        describe_search("Stopped at the witness budget.")
                         return None
                     checked += 1
                     old_line, new_line = int(location[1]), int(location[3])
@@ -149,5 +169,7 @@ def latest_rework(root, limit=100, *, require_effect=False):
                             if witness != surviving:
                                 continue
                             rework["witness"] = witness
+                        describe_search(f"Selected {sha[:8]}, {width} lines on the larger side.")
                         return rework
+    describe_search("No eligible surviving replacement.")
     return None

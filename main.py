@@ -7,6 +7,7 @@ from src.ingestion.resume import resume_projects
 from src.ingestion.job_description import requirements
 from src.intelligence.claim_verification import prepare_project
 from src.intelligence.code_analysis import TOPIC_PREFIXES
+from src.interview.heuristics import collect_checks, within
 from src.interview.session import Conversation
 from src.assessment.report import make_report
 from src.assessment.ranking import rank_reports
@@ -14,13 +15,17 @@ from src.assessment.ranking import rank_reports
 
 class Interviewer(Conversation):
     def report(self):
-        return make_report(self.brief, self.turns, self.requirements)
+        return make_report(self.brief, self.turns, self.requirements, self.preparation_checks)
 
     @staticmethod
     def rank(job_description, reports):
         return rank_reports(job_description, reports)
 
     def start(self, resume, repos, job_description, build_results, mode):
+        with collect_checks() as self.preparation_checks:
+            return self._prepare(resume, repos, job_description, build_results, mode)
+
+    def _prepare(self, resume, repos, job_description, build_results, mode):
         self.mode = mode
         self.requirements = requirements(Path(job_description["path"]).read_text())
         grouped = resume_projects(Path(resume["text_path"]).read_text(), repos)
@@ -41,7 +46,8 @@ class Interviewer(Conversation):
             focus = next((s["text"] for s in p["statements"]
                           if "Clarify" in s["text"] or "adapted" in s["text"]), "Which change was yours?")
             plan.append(dict(area="ownership", focus=f"{p['name']} — {focus}"))
-        if len(plan) > 7:
+        if not within("Individual contribution prompts", len(plan), 7,
+                      "Interviewer.start reserves three slots for understanding, design and job fit"):
             plan = [dict(area="ownership", focus="Clarify contributions across " +
                          ", ".join(p["name"] for p in projects))]
         if projects:
@@ -49,7 +55,8 @@ class Interviewer(Conversation):
             focus = next((s["text"] for s in first["statements"] if s["text"].startswith("Probe ")),
                          "Discuss an implementation decision relevant to this role.")
             for p in projects:
-                if len(plan) >= 8:
+                if not within("Plan entries before design and job fit", len(plan) + 1, 8,
+                              "Interviewer.start reserves the last two plan slots"):
                     break
                 target = next((s["text"] for s in p["statements"] if s["text"].startswith(
                     ("Build failed", "The README lists"))), None)

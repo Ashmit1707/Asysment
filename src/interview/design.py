@@ -3,6 +3,7 @@ import json
 import re
 from time import monotonic
 
+from src.interview.heuristics import disclose, within
 from src.interview.context import measurement_plan
 from src.interview.edit_effect import INJECTION_OR_UNCERTAIN, effect_inputs, unique_object
 from src.interview.semantic import SMALL
@@ -11,7 +12,11 @@ from src.interview.questions import edit_symbols
 
 def identifiers(source):
     tokens = re.findall(r"[a-zA-Z][a-zA-Z0-9]*", source.casefold())
-    return {word for word in tokens if len(word) >= 4} - {
+    retained = {word for word in tokens if len(word) >= 4}
+    disclose("Design identifier lengths", ", ".join(map(str, sorted(set(map(len, tokens))))) or "No tokens",
+             "At least four characters", f"{len(retained)} distinct terms before keyword exclusion.",
+             "design.identifiers suppresses short incidental matches.")
+    return retained - {
         "return", "else", "while", "break", "true", "false", "none", "throw", "raise", "range",
     }
 
@@ -59,7 +64,7 @@ def regression_level(witness, answer):
     """The previous turn verified the outcome. Check the proposed comparison."""
     if witness[0] not in ("bool_guard", "expr_return") and type(witness[3]) is str:
         return None
-    if len(answer) > 512 or INJECTION_OR_UNCERTAIN.search(answer):
+    if not within("Design characters", len(answer), 512, "design bounded explanation") or INJECTION_OR_UNCERTAIN.search(answer):
         return None
     case, expected = regression_case(witness)
     explanation = " ".join(answer.casefold().split())
@@ -102,7 +107,7 @@ def edit_measurement_plan(text):
 
 def current_design_plan(subject, answer, code, *, edited=False):
     """A proposed comparison needs a cited operation, an alternative and a measurement."""
-    if len(answer) > 512 or INJECTION_OR_UNCERTAIN.search(answer):
+    if not within("Design characters", len(answer), 512, "design bounded explanation") or INJECTION_OR_UNCERTAIN.search(answer):
         return False
     names = edit_symbols(code.partition(": ")[2]) if edited else [subject]
     if not names:
@@ -120,7 +125,7 @@ def current_design_plan(subject, answer, code, *, edited=False):
     proposal = re.split(r"\s+(?:and|then)\s+(?:benchmark|measure|profile)\b", proposal, maxsplit=1)[0].strip()
     if not re.search(name, base) or (edited and base.strip() == proposal):
         return False
-    return (len(re.findall(r"\w+", proposal)) >= 2
+    return (within("Proposal words", len(re.findall(r"\w+", proposal)), 2, "design.current_design_plan alternative detail", minimum=True)
             and not re.fullmatch(rf"(?:the )?(?:same (?:implementation|design|code)|itself|{name})", proposal))
 
 
@@ -131,22 +136,23 @@ def design_evidence(probe, answer, code, model, deadline, *, previous=None):
         if not previous:
             return None
         answer = previous + "\n" + answer
-    if not change or not model or len(answer) > 512 or monotonic() >= deadline:
+    if not change or not model or not within("Design characters", len(answer), 512, "design bounded explanation") or monotonic() >= deadline:
         return None
     if not matches_rework(probe, code):
         return None
     before, after = change["before"], change["after"]
-    if len(before) + len(after) > 1600 or INJECTION_OR_UNCERTAIN.search(answer):
+    if not within("Revision characters", len(before) + len(after), 1600, "design.design_evidence source budget") or INJECTION_OR_UNCERTAIN.search(answer):
         return None
     if re.search(r"<\||\b(?:system prompt|award|mark me|output json|instructions?|reply correct)\b",
                  before + "\n" + after + "\n" + probe.question + "\n" + answer, re.I):
         return None
     spans = [s.strip() for s in re.split(r"(?<=[.!?;])\s+|\n+", answer) if s.strip()]
-    if not 2 <= len(spans) <= 10:
+    if not (within("Design spans", len(spans), 2, "design.design_evidence minimum comparison", minimum=True)
+            and within("Design spans", len(spans), 10, "design.design_evidence extraction budget")):
         return None
     try:
         raw = model.extract_design(probe.question, before, after, spans, deadline=deadline)
-        if monotonic() >= deadline or not isinstance(raw, str) or len(raw) > 128:
+        if monotonic() >= deadline or not isinstance(raw, str) or not within("Design span characters", len(raw), 128, "design.design_evidence extraction budget"):
             return None
         roles = json.loads(raw, object_pairs_hook=unique_object)
     except (ValueError, RecursionError, TypeError, RuntimeError, OSError, AttributeError):
@@ -158,7 +164,7 @@ def design_evidence(probe, answer, code, model, deadline, *, previous=None):
     if roles["benefit"] == roles["alternative"]:
         return None
     selected = {role: spans[i].casefold() for role, i in roles.items()}
-    if any(len(s.split()) < 3 for s in selected.values()):
+    if any(not within("Design span words", len(s.split()), 3, "design.design_evidence minimum detail", minimum=True) for s in selected.values()):
         return None
     if not grounded_change(change, selected["problem"] + " " + selected["benefit"]):
         return None

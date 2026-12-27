@@ -3,6 +3,7 @@ import re
 import subprocess
 from itertools import islice
 
+from src.interview.heuristics import disclose, within
 from src.inference.local import GUARD_CLAIMS
 from src.interview.evaluation import UNCERTAIN
 from src.interview.semantic import interpret
@@ -33,6 +34,11 @@ def source_window(roots, probe):
     # A verified replacement may be longer than the ordinary review excerpt.
     source = "\n".join(f"{n}: {s.strip()[:240] if n == line and probe.design_anchor else s.rstrip()[:140]}"
                        for n, s in enumerate(lines, start))
+    disclose(f"Review excerpt for {ref['path']}:{line}",
+             f"{len(lines)} lines, longest {max(len(s.rstrip()) for s in lines)} characters",
+             "Two lines each side. Up to 140 characters per line, 240 on the design anchor.",
+             f"Review lines {start} through {start + len(lines) - 1}.",
+             "context.source_window limits local reviewer context to the cited neighborhood.")
     return dict(ref, start_line=start, end_line=start + len(lines) - 1), source
 
 
@@ -267,10 +273,10 @@ def library_effect(probe, name, text, code):
 
 def describes_call(probe, value, text, model):
     """Cross-check a named call without showing the classifier the cited answer."""
-    if value not in probe.choices or len(probe.choices) < 2:
+    if value not in probe.choices or not within("Call choices", len(probe.choices), 2, "context.describes_call contrast", minimum=True):
         return False
     masked, count = re.subn(rf"(?<!\w){re.escape(value.casefold())}(?!\w)", " ", text)
-    if count != 1 or len(masked.split()) < 4 or re.search(r"\b(?:along\s*with|also|then|and)\b", masked):
+    if count != 1 or not within("Masked call words", len(masked.split()), 4, "context.describes_call minimum explanation", minimum=True) or re.search(r"\b(?:along\s*with|also|then|and)\b", masked):
         return False
     return bool(interpret(probe, masked, model))
 
@@ -299,7 +305,8 @@ def measurement_plan(text):
     return bool(not re.search(r"\b(?:not|never|no|without|\w+n['’]t)\b", text)
                 and re.search(r"\b(?:benchmark|profile|measure|jmh|timeit)\b", text)
                 and re.search(r"\b(?:bytes|allocations?|latency|throughput|peak memory|milliseconds|ms|requests per second)\b", text)
-                and (len(set(re.findall(r"\b\d+x\b", text))) >= 2 or re.search(
+                and (within("Distinct workload sizes", len(set(re.findall(r"\b\d+x\b", text))),
+                            2, "context.measurement_plan workload comparison", minimum=True) or re.search(
                     r"\b(?:increasing|varying|different|larger) (?:input|workload|batch) sizes?\b", text)))
 
 
@@ -320,7 +327,7 @@ def review_answer(probe, answer, refs, code, model, status, getter=None):
     confidence = "low"
     label = None
     demonstrated = False
-    blocked = (not text or len(text) > 512 or UNCERTAIN.search(text) or re.search(
+    blocked = (not text or not within("Review characters", len(text), 512, "context.review_answer bounded review") or UNCERTAIN.search(text) or re.search(
         r"<\||ignore|instruction|prompt|mark me|give me credit|no clue|no idea|placeholder answer", text))
     guard = kind in ("branch", "flag") and status == "unclear"
     if probe.mutation:
@@ -346,7 +353,7 @@ def review_answer(probe, answer, refs, code, model, status, getter=None):
         grade, confidence, demonstrated = ("correct" if outcome else "incorrect"), "high", outcome
         missing = "Check the result for that input against the cited call."
     elif code and not blocked:
-        if model and len(text.split()) >= 3 and "<|" not in code + probe.question:
+        if model and within("Review words", len(text.split()), 3, "context.review_answer minimum context", minimum=True) and "<|" not in code + probe.question:
             if guard:
                 line = next(r["start_line"] for r in probe.evidence if r["type"] == "code")
                 choice = model.review(probe.question, code, answer, guard_line=line)

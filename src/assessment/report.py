@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 from src.interview.evaluation import disclaims_project
+from src.interview.session import LIMIT
 
 
 def unique(*lists):
@@ -113,13 +114,41 @@ def project_result(project, turns):
     if gaps:
         reason += " Not located in the supplied checkout: " + ", ".join(gaps) + "."
         evidence = unique(evidence, *(t["evidence"] for t in ownership if t.get("gaps")))
+    if not evidence:
+        evidence = unique(*(t["evidence"] for t in turns if t["probe"].area == "ownership"))
+    if not any(r["type"] in ("code", "commit") for r in evidence):
+        reason += " No code or history reference for ownership."
+    if not any(r["type"] == "answer" for r in evidence):
+        reason += " No ownership answer available."
     return (dict(name=project["name"], repo=project["repo"], verdict=verdict,
                  evidence=evidence, reason=reason), skills, demonstrated)
 
 
-def make_report(brief, turns, needs):
+def ranking_inputs(skills, fit, needs):
+    """Use the same grounded values in the report and the cross-candidate sort."""
+    def level(item):
+        return (item["level"] or 0) if grounded(item["evidence"]) else 0
+
+    levels = {key: level(item) for key, item in fit.items()}
+    required = sum(levels.get(clean(n["quote"]), 0) for n in needs if not n["optional"])
+    preferred = sum(levels.get(clean(n["quote"]), 0) for n in needs if n["optional"])
+    ownership = level(skills["ownership"])
+    understanding = level(skills["understanding"])
+    design = level(skills["design_reasoning"])
+    total = 2 * required + preferred + ownership + understanding + design
+    return total, required, preferred, ownership, understanding, design
+
+
+def make_report(brief, turns, needs, preparation_checks=()):
     projects, by_area, signals, heuristics = [], {}, [], []
-    for p in brief["projects"]:
+    heuristics.extend(preparation_checks)
+    heuristics.append(dict(name="Interview length", raw_value=len(turns), threshold=f"Up to {LIMIT} turns",
+                           verdict="Limit reached." if len(turns) >= LIMIT else "Below limit.",
+                           source="Organizer interview limit, including interviewer overrides."))
+    for t in turns:
+        for check in t.get("heuristics", []):
+            heuristics.append(dict(check, name=f"{check['name']} on turn {t['turn']}"))
+    for position, p in enumerate(brief["projects"], 1):
         local = [t for t in turns if t["probe"].project == " ".join(p["name"].split())]
         verdict, skills, demonstrated = project_result(p, local)
         projects.append(verdict)
@@ -141,7 +170,7 @@ def make_report(brief, turns, needs):
             heuristics.append(dict(name=f"Interview order for {p['name']}",
                 raw_value=f"{matches['required']} required, {matches['preferred']} preferred",
                 threshold="No cutoff. Sort by required matches, then preferred matches.",
-                verdict="Scheduling only. All projects retained.",
+                verdict=f"Scheduled at position {position}. All projects retained.",
                 source="Job description priority headings and the preparation requirement to cover every project."))
     skills = {area: strongest(by_area.get(area, []))
               for area in ("ownership", "understanding", "design_reasoning")}
@@ -174,13 +203,29 @@ def make_report(brief, turns, needs):
         best = strongest(supported)
         fit.append(dict(requirement=need["quote"], level=best["level"],
                         evidence=unique(best["evidence"], [quote]) if best["level"] else []))
+    indexed = {clean(f["requirement"]): f for f in fit}
+    total, required, preferred, ownership, understanding, design = ranking_inputs(skills, indexed, needs)
+    heuristics.insert(0, dict(name="Ranking evidence total",
+        raw_value=f"Required {required}, preferred {preferred}, ownership {ownership}, "
+                  f"understanding {understanding}, design {design}",
+        threshold="Required levels count twice, other levels once. Ungrounded or missing levels count zero.",
+        verdict=f"Total {total}. Higher totals rank first within the same non-author penalty group. "
+                "Ties use authorship, required fit, understanding, design, then candidate ID.",
+        source="assessment.ranking.rank_reports prioritizes required job skills over preferred skills."))
     verdicts = {p["verdict"] for p in projects}
     verdict = next(iter(verdicts)) if len(verdicts) == 1 else "Inconclusive"
     evidence = unique(*(p["evidence"] for p in projects))
     missing = [a.replace("_", " ") for a, s in skills.items() if s["level"] is None]
     attempted = {t["probe"].area.replace("_", " ") for t in turns}
     summary = [f"Overall ownership: {verdict}."]
+    if not any(ref["type"] in ("code", "commit") for ref in evidence):
+        summary.append("No code or history reference for overall ownership.")
+    if not any(ref["type"] == "answer" for ref in evidence):
+        summary.append("No ownership answer available.")
     for t in turns:
+        if (t["probe"].area.replace("_", " ") in missing
+                or t["probe"].mutation or t.get("related_turn")):
+            evidence = unique(evidence, t["evidence"])
         if t["probe"].mutation:
             summary.append(f"Turn {t['turn']} ({t['probe'].project}) regression case: {t['review']['grade']}.")
         if t.get("related_turn"):

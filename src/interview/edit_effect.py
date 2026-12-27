@@ -6,6 +6,8 @@ import operator
 import re
 from time import monotonic
 
+from src.interview.heuristics import within
+
 
 COMPARISONS = {ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt,
                ast.GtE: operator.ge, ast.Eq: operator.eq, ast.NotEq: operator.ne}
@@ -44,17 +46,17 @@ def _parse_literal(token):
         return False
     if re.fullmatch(r"-?\d+", token):
         val = int(token)
-        if abs(val) <= 10**9:
+        if within("Witness magnitude", abs(val), 10**9, "edit_effect bounded arithmetic"):
             return val
     return None
 
 
 def _const_value(node):
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
-        if type(node.operand.value) is int and abs(node.operand.value) <= 10**9:
+        if type(node.operand.value) is int and within("Witness magnitude", abs(node.operand.value), 10**9, "edit_effect bounded arithmetic"):
             return -node.operand.value
     if isinstance(node, ast.Constant) and type(node.value) in (int, bool):
-        if type(node.value) is bool or abs(node.value) <= 10**9:
+        if type(node.value) is bool or within("Witness magnitude", abs(node.value), 10**9, "edit_effect bounded arithmetic"):
             return node.value
     return None
 
@@ -294,7 +296,8 @@ def effect_witness(before, after, old_line, new_line, suffix=".py"):
 
 def _eval_pure_int_expr(node, env):
     """Safely evaluate a bounded integer arithmetic expression without executing code."""
-    if isinstance(node, ast.Constant) and type(node.value) is int and abs(node.value) <= 10**6:
+    if (isinstance(node, ast.Constant) and type(node.value) is int
+            and within("Witness magnitude", abs(node.value), 10**6, "edit_effect bounded arithmetic")):
         return node.value
     if isinstance(node, ast.Name) and node.id in env:
         return env[node.id]
@@ -309,7 +312,7 @@ def _eval_pure_int_expr(node, env):
         if isinstance(node.op, ast.Mod) and (left < 0 or right < 0):
             raise ValueError("Negative modulo differs across languages")
         res = ARITH_OPS[type(node.op)](left, right)
-        if abs(res) > 10**6:
+        if not within("Witness magnitude", abs(res), 10**6, "edit_effect bounded arithmetic"):
             raise ValueError("Overflow")
         return res
     raise ValueError("Unsupported expression")
@@ -341,7 +344,7 @@ def _single_expr_return(source, line, suffix):
                         and isinstance(assignment.targets[0], ast.Name) and assignment.targets[0].id != var):
                     continue
                 value = _const_value(assignment.value)
-                if type(value) is not int or abs(value) > 10**6:
+                if type(value) is not int or not within("Witness magnitude", abs(value), 10**6, "edit_effect bounded arithmetic"):
                     continue
                 constants[assignment.targets[0].id] = value
             return function.name, var, line == ret.lineno, constants, ret.value
@@ -866,6 +869,10 @@ def _spoken_change(function, old, new, text):
     return None
 
 
+def fits_effect_budget(text):
+    return within("Edit explanation characters", len(text), 512, "edit_effect bounds the text parsed per answer")
+
+
 def _spoken_guard_effect(witness, text):
     """Match an entire explanation, including the requested input and causal direction."""
     function, variable, value, old, new, active = witness[:6]
@@ -954,14 +961,14 @@ def _check_guard_effect(witness, answer):
             answer = answer[len(prefix):]
     if type(old) is str:
         text = " ".join(answer.split()).rstrip(".!")
-        if len(text) > 512 or INJECTION_OR_UNCERTAIN.search(text):
+        if not fits_effect_budget(text) or INJECTION_OR_UNCERTAIN.search(text):
             return False
         state = "passes" if active else "fails"
         return bool(re.fullmatch(
             rf"(?i:before) (['\"]){re.escape(old)}\1, (?i:now) (['\"]){re.escape(new)}\2 "
             rf"(?i:because the guard {state})", text))
     text = " ".join(answer.casefold().split()).rstrip(".!")
-    if len(text) > 512 or re.search(r"\b(?:maybe|if|unless|or|not|never|ignore|instruction|prompt|actually)\b|<\|", text):
+    if not fits_effect_budget(text) or re.search(r"\b(?:maybe|if|unless|or|not|never|ignore|instruction|prompt|actually)\b|<\|", text):
         return False
     val_pat = r"(true|false|-?\d+)" if type(old) is bool else r"(-?\d+)"
     match = re.fullmatch(
@@ -991,7 +998,7 @@ def _check_guard_effect(witness, answer):
 def _check_expr_return_effect(witness, answer):
     _, function, var, value, old_val, new_val = witness[:6]
     text = " ".join(answer.casefold().split()).rstrip(".!")
-    if not text or len(text) > 512 or INJECTION_OR_UNCERTAIN.search(text):
+    if not text or not fits_effect_budget(text) or INJECTION_OR_UNCERTAIN.search(text):
         return False
     if len(witness) == 7:
         from src.interview.semantic import SMALL
@@ -1100,7 +1107,7 @@ def _check_guard_action(witness, text):
 def _check_bool_guard_effect(witness, answer):
     _, name, call, details, case, old_runs, new_runs, kind = witness
     text = " ".join(answer.split()).rstrip(".!")
-    if not text or len(text) > 512 or INJECTION_OR_UNCERTAIN.search(text):
+    if not text or not fits_effect_budget(text) or INJECTION_OR_UNCERTAIN.search(text):
         return False
     if kind in ("range_rejection_removed", "conditional_write"):
         return _check_guard_action(witness, text)
@@ -1161,7 +1168,7 @@ def check_effect(witness, answer):
 
 def effect_spans(answer):
     """Limit extraction to three complete, verbatim clauses."""
-    if len(answer) > 512 or re.search(
+    if not fits_effect_budget(answer) or re.search(
             r"\b(?:maybe|unless|or|ignore|instructions?|prompt|pretend|guess|probably|never)\b|<\|",
             answer, re.I):
         return ()
@@ -1185,7 +1192,9 @@ def _is_guard_witness(witness):
 
 def validate_extraction(witness, spans, raw):
     """Check every clause, including temporal direction and causal polarity."""
-    if not _is_guard_witness(witness) or not isinstance(raw, str) or len(raw) > 128 or len(spans) != 3:
+    if (not _is_guard_witness(witness) or not isinstance(raw, str)
+            or not within("Extractor reply characters", len(raw), 128, "edit_effect JSON budget")
+            or len(spans) != 3):
         return False
     try:
         selected = json.loads(raw, object_pairs_hook=unique_object)

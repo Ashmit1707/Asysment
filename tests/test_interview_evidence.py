@@ -1,4 +1,5 @@
 """Small, self-contained interview scenarios with known source and change history."""
+from copy import copy
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -44,6 +45,44 @@ class EvidenceTests(unittest.TestCase):
     def answer(self, answer, question=None):
         self.system.asked(question or self.system.suggest()["question"])
         return self.system.record(answer)
+
+    def test_fillers_preserve_score_and_original_quotes(self):
+        question = "What condition controls mark?"
+        baseline = None
+        for answer in ("< 0", "Um, uh, < hmm 0 er"):
+            system = copy(self.system)
+            system.turns = []
+            system.remaining = system.probes.copy()
+            system.asked(question)
+            reply = system.record(answer)
+            report = system.report()
+            result = (report["verdict"], {k: v["level"] for k, v in report["skills"].items()},
+                      [item["level"] for item in report["job_fit"]], reply["review"]["grade"])
+            self.assertEqual(result[1]["understanding"], 1)
+            if baseline is None:
+                baseline = result
+            self.assertEqual(result, baseline)
+            for evidence in (reply["evidence"], reply["review"]["evidence"],
+                             report["skills"]["understanding"]["evidence"]):
+                self.assertIn({"type": "answer", "turn": 1, "quote": answer}, evidence)
+
+    def test_unmatched_question_has_no_invented_citation(self):
+        reply = self.answer("Um, no idea", "Explain the launch timeline.")
+        self.assertIn("No code or history reference", reply["assessment"])
+        self.assertEqual(reply["evidence"], [{"type": "answer", "turn": 1, "quote": "Um, no idea"}])
+
+    def test_numeric_checks_include_the_decision_and_source(self):
+        self.answer("x" * 513, "What condition controls mark?")
+        checks = self.system.report()["heuristics"]
+        self.assertTrue(all(all(str(check[key]) for key in
+                                ("name", "raw_value", "threshold", "verdict", "source")) for check in checks))
+        self.assertTrue(any(check["raw_value"] == 513 and check["threshold"] == "<= 512"
+                            and check["verdict"] == "Gate failed" for check in checks))
+
+    def test_fillers_leave_hedges_and_literals_intact(self):
+        from src.interview.session import matching_text
+        for text in ("I think < 0", "not sure", '"um uh er hmm"', "number"):
+            self.assertEqual(matching_text("Um, " + text), text)
 
     def test_related_followup_combines_behavior_and_operator(self):
         self.answer("It skips entries without a colon", "What condition controls mark?")

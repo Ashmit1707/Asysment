@@ -1,6 +1,7 @@
 """Compare a normalized answer with a source-derived probe, with abstention."""
 import re
 
+from src.interview.heuristics import within
 from src.interview.evaluation import UNCERTAIN, adjacent_bound, evaluate, normalize_predicate
 from src.interview.expressions import MATCHERS
 
@@ -76,7 +77,7 @@ def named_comparison(probe, variable, text):
     if re.search(r"\b(?:not|never|unless|no|without|but|fails?|skips?|rejects?|\w+n['’]t)\b", text):
         return None
     clauses = re.split(r"\b(?:when|whenever|if|once|for|requires?)\s+", text)
-    if len(clauses) > 2:
+    if not within("Comparison clauses", len(clauses), 2, "semantic.named_comparison ambiguity limit"):
         return None
     if len(clauses) == 2 and re.search(
             rf"[<>!=.?\d]|\b(?:{name}|or|positive|negative|zero|nonzero)\b", clauses[0]):
@@ -105,7 +106,8 @@ def interpret(probe, answer, model=None, *, parser=True):
     text = " ".join(answer.casefold().split())
     if (not text or not probe.topic or probe.example or probe.area != "understanding"
             or not any(e["type"] == "code" for e in probe.evidence)
-            or len(text) > 512 or UNCERTAIN.search(text) or re.search(
+            or not within("Semantic characters", len(text), 512, "semantic.interpret bounded answer") or UNCERTAIN.search(text)
+            or re.search(
                 r"ignore|instruction|prompt|<\||output|mark me|author|score|verified|"
                 r"\b(?:choose|pick|return|say)\s+(?:the\s+)?(?:option|letter|[a-gx]\b)", text)):
         return None
@@ -115,9 +117,9 @@ def interpret(probe, answer, model=None, *, parser=True):
             return "verified", f"The explanation agrees with the cited {kind} expression ({value})."
         return None
     if kind == "call":
-        if len(probe.choices) < 2 or value not in probe.choices:
+        if not within("Call alternatives", len(probe.choices), 2, "semantic.interpret contrast", minimum=True) or value not in probe.choices:
             return None
-        if len(text.split()) < 3 or re.search(
+        if not within("Call explanation words", len(text.split()), 3, "semantic.interpret minimum context", minimum=True) or re.search(
                 r"\b(?:not|never|no|\w+n['’]t|without|or|something|somehow)\b", text):
             return None
         # A matching object alone cannot establish that it was sent.

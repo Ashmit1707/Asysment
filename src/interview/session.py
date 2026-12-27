@@ -5,6 +5,7 @@ import re
 from time import monotonic
 
 from src.ingestion.repository import commit_index
+from src.interview.heuristics import collect_checks, disclose, within
 from src.interview.questions import (Probe, make_probes, override, boundary, changed_guard,
                                      guard_clarification, edit_design_probe)
 from src.interview.questions import prompt as topic_prompt
@@ -18,6 +19,21 @@ from src.interview.design import current_design_plan, design_evidence, matches_r
 from src.inference.local import configured
 
 LIMIT = 10
+
+
+_SPEECH = re.compile(
+    r"""(?P<literal>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|‘[^’]*’|“[^”]*”|`[^`]*`)|"""
+    r"(?<!\S)(?:um|uh|er|hmm)(?=[\s,.!?]|$)[,.!?]*\s*", re.I)
+
+
+def matching_text(answer):
+    """Only the matcher sees the filler-free answer. Keep literals and uncertainty."""
+    return _SPEECH.sub(lambda m: m["literal"] or "", answer)
+
+
+def room_for_retry(unseen, turn):
+    return within("Unseen areas plus one follow-up", len(unseen) + 1, LIMIT - turn,
+                  "session preserves one prompt per unseen project area")
 
 
 def changed_answer(turns, probe, answer, status):
@@ -88,12 +104,22 @@ class Conversation:
         return {}
 
     def record(self, candidate_answer):
-        deadline = monotonic() + 17
+        with collect_checks() as checks:
+            reply = self._record(candidate_answer)
+            self.turns[-1]["heuristics"] = checks
+            return reply
+
+    def _record(self, candidate_answer):
+        started = monotonic()
+        deadline = started + 17
         probe = self.pending
         if not probe:
             raise ValueError("Call asked before record")
         self.pending = None
         turn = len(self.turns) + 1
+        original = candidate_answer
+        candidate_answer = matching_text(original)
+        citation = [{"type": "answer", "turn": turn, "quote": original}] if original.strip() else []
         declined = re.fullmatch(r"(?:i (?:don['’]t|do not) know|no idea)[.!?]*",
                                 candidate_answer.strip(), re.I)
         status, assessment = evaluate(probe, candidate_answer)
@@ -130,7 +156,9 @@ class Conversation:
             else:
                 supported = valid_source and status == "verified"
                 if supported:
-                    refs.append(dict(type="commit", repo=probe.project, commit=probe.rework["commit"]))
+                    commit = dict(type="commit", repo=probe.project, commit=probe.rework["commit"])
+                    if commit not in refs:
+                        refs.append(commit)
                     assessment = "The prediction matches both revisions for the specified input."
                 else:
                     assessment = "The before-and-after behavior needs a correct prediction for this input."
@@ -138,8 +166,7 @@ class Conversation:
             review = dict(grade="correct" if supported else "insufficient",
                           confidence="high" if supported else "low", model=None,
                           missing=None if supported else assessment,
-                          evidence=refs + ([dict(type="answer", turn=turn, quote=candidate_answer)]
-                                           if candidate_answer.strip() else []))
+                          evidence=refs + citation)
         elif probe.design_subject:
             window, code = source_window(self.roots, probe)
             if probe.design_anchor:
@@ -154,8 +181,7 @@ class Conversation:
                 assessment = "Name the cited operation, a specific alternative, a measurable cost and varying workloads."
             review = dict(grade="partial" if measured else "insufficient", confidence="medium" if measured else "low",
                           model=None, missing=None if measured else assessment,
-                          evidence=refs + ([dict(type="answer", turn=turn, quote=candidate_answer)]
-                                           if candidate_answer.strip() else []))
+                          evidence=refs + citation)
         elif probe.effect and not probe.edit:
             extracted = status == "unclear" and assisted_effect(
                 probe.effect, probe.question, candidate_answer, self.model, deadline)
@@ -168,8 +194,7 @@ class Conversation:
                           confidence="high" if demonstrated else "low",
                           model="effect_extracted" if extracted else None,
                           missing=None if demonstrated else "Explain what happens before and after the edit for this input.",
-                          evidence=refs + ([dict(type="answer", turn=turn, quote=candidate_answer)]
-                                           if candidate_answer.strip() else []))
+                          evidence=refs + citation)
         elif probe.area != "ownership":
             window, code = source_window(self.roots, probe)
             support = [window] if window else []
@@ -177,8 +202,7 @@ class Conversation:
             if getter:
                 support.append(getter[0])
                 code += "\nDefinition: " + getter[1][:200]
-            if candidate_answer.strip():
-                support.append(dict(type="answer", turn=turn, quote=candidate_answer))
+            support.extend(citation)
             # History questions use the bounded design extractor instead of generic review.
             reviewer = None if probe.rework else self.model
             review, demonstrated = review_answer(probe, candidate_answer, support, code, reviewer, status, getter)
@@ -188,13 +212,12 @@ class Conversation:
                                         previous=prior["answer"] if prior else None)
                 if spans:
                     commit = dict(type="commit", repo=probe.project, commit=probe.rework["commit"])
-                    refs.append(commit)
+                    if commit not in refs:
+                        refs.append(commit)
                     if prior:
                         refs.extend(r for r in probe.evidence if r["type"] == "answer" and r["turn"] == turn - 1)
                     review = dict(grade="correct", confidence="medium", model="design_extracted",
-                                  missing=None, evidence=refs + [
-                                      dict(type="answer", turn=turn, quote=span) for span in spans
-                                      if span in candidate_answer])
+                                  missing=None, evidence=refs + citation)
                     status = "verified"
                     assessment = "The explanation links the change to a benefit, a cost and an alternative."
             measured = (probe.area == "design_reasoning" and review["grade"] == "partial"
@@ -272,17 +295,30 @@ class Conversation:
                 elif not probe.retry:
                     unseen = {(p.project, p.area) for p in self.remaining} - {
                         (t["probe"].project, t["probe"].area) for t in self.turns} - {(probe.project, probe.area)}
-                    if LIMIT - turn > len(unseen):
+                    if room_for_retry(unseen, turn):
                         self.remaining.insert(0, replace(probe, retry=True, evidence=tuple(refs),
                             question=f"{probe.project}: Which line did you personally change in {named_path}?",
                             reason="Locate a specific edit in the verified file history."))
         change = changed_answer(self.turns, probe, candidate_answer, status)
         if change:
             previous, message = change
-            refs.extend(r for r in previous["evidence"] if r["type"] == "answer" and r["turn"] == previous["turn"])
+            refs.extend(r for r in previous["evidence"]
+                        if r["type"] == "answer" and r["turn"] == previous["turn"] and r not in refs)
             assessment += f" {message} the answer on turn {previous['turn']}."
-        if candidate_answer.strip():
-            refs.append({"type": "answer", "turn": turn, "quote": candidate_answer})
+        if continuation:
+            refs.extend(r for r in probe.evidence if r["type"] == "answer"
+                        and r["turn"] == turn - 1 and r not in refs)
+        refs.extend(citation)
+        if review:
+            review["evidence"].extend(r for r in refs if r not in review["evidence"])
+        if not any(r["type"] in ("code", "commit") for r in refs):
+            assessment += " No code or history reference available."
+        if not citation:
+            assessment += " No answer supplied."
+        if self.model:
+            disclose("Optional reviewer budget", deadline - started, "17 seconds per turn",
+                     "Apply the deadline to revision and design extraction.",
+                     "session.record reserves time for deterministic follow-ups and serialization.")
         self.turns.append(dict(turn=turn, probe=probe, answer=candidate_answer,
                                status=status, assessment=assessment, evidence=refs, linked_change=linked_change,
                                review=review, demonstrated=demonstrated, measured=measured, gaps=gaps,
@@ -302,13 +338,15 @@ class Conversation:
                     if key not in seen or planned.retry:
                         slot = i + 1
                     seen.add(key)
-                if turn + slot < LIMIT:
+                if within("Mutation position", turn + slot + 1, LIMIT,
+                          "session places the changed guard after planned areas within the interview limit"):
                     self.remaining.insert(slot, change)
         if (probe.edit and probe.effect and status == "unclear" and not probe.retry and turn < LIMIT
                 and "independent technical" not in assessment):
             unseen = {(p.project, p.area) for p in self.remaining} - {
                 (t["probe"].project, t["probe"].area) for t in self.turns}
-            if LIMIT - turn > len(unseen) + 1:
+            if within("Unseen areas and edit follow-up", len(unseen) + 2, LIMIT - turn,
+                      "session reserves a question for each unseen area plus the edit and its effect"):
                 self.remaining.insert(0, replace(probe, retry=True, evidence=tuple(refs),
                     question=f"{probe.project}: How did the expression change in that revision?",
                     reason="Confirm the direction of the replacement before checking its effect."))
@@ -322,7 +360,7 @@ class Conversation:
                     break
             unseen = {(p.project, p.area) for p in self.remaining} - {
                 (t["probe"].project, t["probe"].area) for t in self.turns}
-            if probe.effect and LIMIT - turn > len(unseen):
+            if probe.effect and room_for_retry(unseen, turn):
                 ref = next(r for r in refs if r["type"] == "code")
                 question = effect_question(probe.project, ref["path"], ref["start_line"], probe.effect)
                 if question:
@@ -348,7 +386,7 @@ class Conversation:
                 reserved = unseen
             elif any(t["probe"].area == "ownership" and disclaims_project(t["answer"]) for t in self.turns):
                 reserved.update((project, "confirmation") for project, area in unseen if area == "ownership")
-            if probe.rework and LIMIT - turn > len(unseen):
+            if probe.rework and room_for_retry(unseen, turn):
                 needs_follow_up = status == "verified" if design_witness else status == "unclear"
                 if needs_follow_up and candidate_answer.strip() and "independent technical" not in assessment:
                     question = ("How would you measure the cost of an alternative as the workload changes?"
@@ -356,18 +394,22 @@ class Conversation:
                     self.remaining.insert(0, replace(probe, retry=True, effect=(),
                         question=f"{probe.project}: {question}",
                         reason="Explore the cost of another approach to the same problem.", evidence=tuple(refs)))
-            elif gaps and LIMIT - turn > len(unseen):
+            elif gaps and room_for_retry(unseen, turn):
+                disclose("Missing items in clarification", len(gaps), "First 3 items",
+                         f"Ask about {min(3, len(gaps))} items.",
+                         "session keeps a repository-scope follow-up short.")
                 detail = ", ".join(gaps[:3])
                 self.remaining.insert(0, replace(probe, retry=True, evidence=tuple(refs),
                     question=f"{probe.project}: I couldn't locate {detail} in this checkout. "
                              "Where was that work done?",
                     reason="Clarify the repository scope before assessing the contribution."))
-            elif status == "verified" and not demonstrated and boundary(probe.topic) and LIMIT - turn > len(unseen):
+            elif status == "verified" and not demonstrated and boundary(probe.topic) and room_for_retry(unseen, turn):
                 self.remaining.insert(0, replace(probe, retry=True, example=True,
                     question=f"{probe.project}: {boundary(probe.topic)[0]}",
                     reason="Check whether the explanation transfers to a concrete input.", evidence=tuple(refs)))
             elif (not design_witness and (status != "verified" or (review and review["grade"] == "partial"))
-                  and LIMIT - turn > len(reserved)):
+                  and within("Reserved prompts plus retry", len(reserved) + 1, LIMIT - turn,
+                             "session preserves planned prompts before clarification")):
                 clarify = {"ownership": "Which revision contains your change?",
                            "design_reasoning": "Which measurement would make you choose a different design?",
                            "job_fit": "What outcome would that test check?",

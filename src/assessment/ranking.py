@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from src.ingestion.job_description import requirements
-from src.assessment.report import clean, grounded
+from src.assessment.report import clean, grounded, ranking_inputs
 
 
 def rank_reports(job_description, reports):
@@ -18,14 +18,8 @@ def rank_reports(job_description, reports):
 
         fit = {clean(f["requirement"]): f for f in report["job_fit"]}
         levels = {name: level(item) for name, item in fit.items()}
-        required = sum(levels.get(clean(n["quote"]), 0) for n in needs if not n["optional"])
-        preferred = sum(levels.get(clean(n["quote"]), 0) for n in needs if n["optional"])
         skills = report["skills"]
-        ownership = level(skills["ownership"])
-        understanding = level(skills["understanding"])
-        design = level(skills["design_reasoning"])
-        # A required skill counts twice. Confirmed authorship breaks equal totals.
-        total = 2 * required + preferred + ownership + understanding + design
+        total, required, preferred, ownership, understanding, design = ranking_inputs(skills, fit, needs)
         key = (verdict == "Not Author", -total, verdict != "Author", -required, -understanding, -design)
         reason = {"Author": "Ownership corroborated", "Not Author": "Reported non-authorship",
                   "Inconclusive": "Ownership unresolved, no authorship tie-break credit"}[verdict]

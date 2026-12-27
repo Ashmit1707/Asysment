@@ -1,6 +1,7 @@
 from pathlib import Path
 import re
 
+from src.interview.heuristics import disclose
 from src.ingestion.repository import scan
 from src.intelligence.absence import check_absence
 from src.intelligence.rework import latest_rework
@@ -24,6 +25,10 @@ def test_count_checks(claims, signals):
             if found:
                 counts.append((sum(int(v) for v in found.groups() if v), signal))
         observed = counts[0][0] if len(counts) == 1 else None
+        disclose("Reported test count", f"Claimed {expected}, runner totals {[v for v, _ in counts]}",
+                 "Exactly one runner total equal to the claim.",
+                 "Unresolved." if observed is None else ("Matches." if expected == observed else "Conflicts."),
+                 "claim_verification.test_count_checks compares a single runner summary to the resume.")
         checks.append({"claimed_count": expected, "runner_count": observed,
                        "matches": None if observed is None else expected == observed,
                        "evidence": [claim] + [s for _, s in counts]})
@@ -52,6 +57,9 @@ def prepare_project(repo, build, bullets, needs):
     if provenance:
         statements.append({"text": "A README edit removed a possible source credit. Ask what was adapted.",
                            "evidence": [provenance]})
+    disclose(f"Commit author addresses for {name}", len(contributors), "> 1 distinct address",
+             "Ask about division of work." if len(contributors) > 1 else "No shared-work prompt.",
+             "claim_verification.prepare_project uses distinct Git addresses to flag possible collaboration.")
     if len(contributors) > 1:
         statements.append({"text": "Commits use different author addresses. Clarify the division of work.",
                            "evidence": contributors})
@@ -126,7 +134,8 @@ def prepare_project(repo, build, bullets, needs):
     if rework:
         statements.append({"text": f"Commit {rework['sha']} replaced earlier code.",
                            "evidence": [dict(type="code", repo=name, path=rework["path"],
-                                             start_line=rework["line"], end_line=rework["line"])]})
+                                             start_line=rework["line"], end_line=rework["line"]),
+                                        dict(type="commit", repo=name, commit=rework["sha"])]})
     overview = ", ".join(languages) or "Source language unresolved"
     if features:
         overview += " — " + ", ".join(features)
@@ -135,6 +144,9 @@ def prepare_project(repo, build, bullets, needs):
     if missing:
         conflicts.insert(0, f"The resume mentions {', '.join(missing)} for {name}. "
                          "The README lists this work as unfinished, and it is missing from the code and its history.")
+    for statement in statements:
+        if not any(ref["type"] in ("code", "commit") for ref in statement["evidence"]):
+            statement["text"] += " No code or history reference available."
     project = dict(name=name, repo=name, build_status=build["status"], claims=claims, conflicts=conflicts,
                    overview=overview, relevance=relevance, statements=statements)
     if rework:
@@ -142,9 +154,14 @@ def prepare_project(repo, build, bullets, needs):
     if "call" in chosen:
         target, anchor = chosen["call"]
         # Offer only names observed in the same file. Keep the target unmarked.
-        alternatives = sorted({value for kind, value, ref in leads
-                               if kind == "call" and ref["path"] == anchor["path"]
-                               and value != target and len(value) <= 64})
+        names = {value for kind, value, ref in leads
+                 if kind == "call" and ref["path"] == anchor["path"] and value != target}
+        alternatives = sorted(value for value in names if len(value) <= 64)
+        disclose(f"Call choices for {name}",
+                 f"{len(target)} target characters, {len(names)} alternatives, {len(alternatives)} eligible",
+                 "Names up to 64 characters, first six distinct alternatives in lexical order.",
+                 f"{1 + min(6, len(alternatives)) if len(target) <= 64 else 0} choices retained.",
+                 "claim_verification.prepare_project bounded call identification prompt.")
         if len(target) <= 64:
             project["operation_choices"] = sorted([target, *alternatives[:6]])
     project["requirement_matches"] = {"required": sum(not optional for _, optional in hits),

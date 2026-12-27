@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 
 from src.intelligence.code_analysis import TOPIC_PREFIXES
+from src.interview.heuristics import within
 from src.interview.edit_effect import effect_question
 
 INTEGER_GUARD = re.compile(r"branch (\w+)\s*(>=|<=|==|!=|<|>)\s*(\d+)")
@@ -65,7 +66,7 @@ def guard_clarification(topic, label):
     """The reviewer can steer the question but cannot provide the answer key."""
     integer = INTEGER_GUARD.fullmatch(topic)
     flag = FLAG_GUARD.fullmatch(topic)
-    if integer and len(integer[3]) <= 100:
+    if integer and within("Guard digits", len(integer[3]), 100, "questions.guard_clarification integer budget"):
         task = "Which values make the branch run near the cutoff?"
     elif flag:
         task = "How does the branch behave for an empty string compared with a nonempty string?"
@@ -92,7 +93,7 @@ def changed_guard(probe, turn=0):
         bound = None
         inputs = 'a value such as None, False, 0, "" or []'
         change = f"if {old}: changes to if {new}:"
-    elif match and len(match[3]) <= 100:
+    elif match and within("Mutation digits", len(match[3]), 100, "questions.changed_guard integer budget"):
         name, old, number = match.groups()
         new = {">=": ">", ">": ">=", "<=": "<", "<": "<=", "==": ">=", "!=": "<"}[old]
         bound = int(number)
@@ -193,7 +194,7 @@ def make_probes(projects):
                                 f"In {name}, commit {sha} changed {' '.join(ref['path'].split())} "
                                 f"at line {ref['start_line']}. What problem did this change solve?")
             design.append(Probe(name, "design_reasoning",
-                history_question, "Ask about a decision recorded in the project history.", (ref,),
+                history_question, "Ask about a decision recorded in the project history.", tuple(rework["evidence"]),
                 rework=change, effect=witness))
         elif topics:
             subject = re.search(r"[A-Za-z_]\w*", topics[0].split(" ", 1)[1])[0]

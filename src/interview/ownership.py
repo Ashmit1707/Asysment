@@ -3,6 +3,7 @@ import ast
 import re
 import subprocess
 
+from src.interview.heuristics import disclose, within
 from src.interview.evaluation import UNCERTAIN
 from src.interview.edit_effect import edit_witness
 from src.intelligence.code_analysis import LANGUAGES, operations
@@ -17,7 +18,7 @@ CLAIM = re.compile(
 def missing_artifacts(root, answer):
     """Look for named artifacts in the supplied checkout, never infer authorship from absence."""
     text = answer.casefold()
-    if len(text) > 1500:
+    if not within("Artifact search characters", len(text), 1500, "ownership.missing_artifacts search budget"):
         return []
     text = re.sub(r"\bwithout (?:any )?(?:help|assistance|support)\b", "", text)
     text = " ".join(part for part in re.split(r"(?<=[.!?])\s+|\n", text)
@@ -103,7 +104,7 @@ def line_origin(root, ref):
 
 def personal_claim(answer):
     """A location match cannot turn a quotation or a hypothetical into a claim."""
-    if len(answer) > 1500:
+    if not within("Contribution characters", len(answer), 1500, "ownership.personal_claim claim scope"):
         return False
     text = " ".join(answer.casefold().replace("’", "'").split())
     if re.search(r"\b(?:(?:never|not|didn't) (?:say|claim|mean|write|change|add|build|implement)|"
@@ -190,7 +191,7 @@ def claimed_operation(root, project, sha, paths, answer, cited_line):
             ref = dict(type="code", repo=project, path=path, start_line=number, end_line=number)
             candidates.append(ref)
         # Avoid a large number of blame calls for ambiguous repeated lines.
-        if len(candidates) > 8:
+        if not within("Candidate edits", len(candidates), 8, "ownership.claimed_operation ambiguity limit"):
             return file_match
         matches = []
         for ref in candidates:
@@ -206,7 +207,9 @@ def claimed_operation(root, project, sha, paths, answer, cited_line):
             edit, witness = (), ()
             if original in pairs:
                 old_line, before, after = pairs[original]
-                if before and after and before != after and max(len(before), len(after)) <= 240:
+                if (before and after and before != after
+                        and within("Edit width", max(len(before), len(after)), 240,
+                                   "ownership.claimed_operation excerpt budget")):
                     edit = before, after
                     previous = git_text(root, "show", f"{sha}^:{old_path}")
                     revised = git_text(root, "show", f"{sha}:{historical}")
@@ -230,11 +233,18 @@ def check_change(root, project, changes, refs, answer):
     supplied = re.findall(r"\b[0-9a-fA-F]{7,40}\b", answer)
     if supplied:
         matches = [sha for sha in changes if sha.startswith(supplied[0].lower())]
+        disclose("Revision prefix", f"{len(supplied[0])} hex characters, {len(matches)} matching revisions",
+                 "7 to 40 hex characters with exactly one match.",
+                 "Resolved uniquely." if len(matches) == 1 else "Unresolved.",
+                 "ownership.check_change uses the checkout's unambiguous abbreviated Git IDs.")
         if len(matches) != 1:
             return "unclear", "The supplied revision could not be resolved uniquely.", None
         sha = matches[0]
         refs.append(dict(type="commit", repo=project, commit=sha))
         cited = re.findall(r"\bline\s+#?(\d{1,8})\b", answer, re.I)
+        disclose("Changed line references", len(cited), "At most one line of up to eight digits.",
+                 "Ask for one line." if len(cited) > 1 else "Continue location lookup.",
+                 "ownership.check_change requires one unambiguous location.")
         if len(cited) > 1:
             return "unclear", "Which single changed line should we examine first?", None
         cited_line = int(cited[0]) if cited else None

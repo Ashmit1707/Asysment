@@ -1,6 +1,7 @@
 import re
 from pathlib import PurePosixPath
 
+from src.interview.heuristics import disclose
 from src.intelligence.code_analysis import LANGUAGES, symbols
 
 
@@ -29,5 +30,10 @@ def select_operations(leads, bullets, needs):
         return (not auxiliary, primary, kind != "call", len(overlap))
     chosen = {}
     for kind, value, ref in sorted(leads, key=priority, reverse=True):
-        chosen.setdefault(kind, (value, ref))
+        if kind in chosen:
+            continue
+        chosen[kind] = value, ref
+        disclose(f"{kind} topic overlap in {ref['path']}", priority((kind, value, ref))[-1],
+                 "Maximize shared terms after source, language and operation priorities.",
+                 f"Selected {value}.", "retrieval.select_operations resume and job description tie-break.")
     return chosen

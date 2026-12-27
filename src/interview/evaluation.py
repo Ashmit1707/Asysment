@@ -1,6 +1,7 @@
 import operator
 import re
 
+from src.interview.heuristics import within
 from src.interview.questions import boundary, prompt, INTEGER_GUARD, FLAG_GUARD
 
 COMPARE = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge,
@@ -17,7 +18,7 @@ def adjacent_bound(probe, operator, threshold, op, number):
     """Only shift a strict bound when the question explicitly scopes it to integers."""
     if (operator, op) not in {(">", ">="), (">=", ">"), ("<", "<="), ("<=", "<")}:
         return None
-    if max(len(threshold), len(number)) > 100:
+    if not within("Bound digits", max(len(threshold), len(number)), 100, "evaluation.adjacent_bound integer budget"):
         return None
     shift = {">": 1, "<": -1, ">=": 0, "<=": 0}
     if int(threshold) + shift[operator] != int(number) + shift[op]:
@@ -92,7 +93,7 @@ def check_guard_trace(topic, text):
     predicted = [v in ("yes", "true") for v in outputs]
     integer = INTEGER_GUARD.fullmatch(topic)
     flag = FLAG_GUARD.fullmatch(topic)
-    if integer and len(integer[3]) <= 100:
+    if integer and within("Trace digits", len(integer[3]), 100, "evaluation.trace integer budget"):
         if len(outputs) != 3 or not re.fullmatch(r"[+-]?[0-9]{1,100}", first):
             return unclear
         bound = int(integer[3])
@@ -148,7 +149,7 @@ def edit_detail(edit, answer):
 def check_edit(edit, answer):
     """A quoted patch supports recall of the change, never a worked example."""
     unclear = "unclear", "Clarify which expression came first and what replaced it."
-    if len(answer) > 800:
+    if not within("evaluation answer characters", len(answer), 800, "evaluation input budget"):
         return unclear
     before, after = edit
     # In an exact pair, negation belongs to the source expressions.
