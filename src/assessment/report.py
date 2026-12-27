@@ -84,25 +84,35 @@ def project_result(project, turns):
     gaps = list(dict.fromkeys(g for t in ownership for g in t.get("gaps", [])))
     changes = [t for t in ownership if t["status"] == "verified" and not t.get("gaps")]
     mechanisms = {}
+    shown = set()
     for turn in turns:
         probe = turn["probe"]
+        key = mechanism_key(probe)
+        if turn.get("shown_line"):
+            shown.add(key[1:])
         if not probe.topic or not grounded(turn["evidence"]):
             continue
-        key = mechanism_key(probe)
         if turn["status"] == "contradicted":
             mechanisms.pop(key, None)
         elif turn["status"] == "verified" and not probe.example:
-            mechanisms[key] = turn["evidence"]
+            mechanisms[key] = turn
 
     skills = {}
     demonstrated = []
-    for topic, refs in mechanisms.items():
+    independent = []
+    for topic, turn in mechanisms.items():
+        refs = turn["evidence"]
         example = next((t for t in turns if t["probe"].example and mechanism_key(t["probe"]) == topic
                         and t["status"] == "verified" and t["turn"] > max(
                             e["turn"] for e in refs if e["type"] == "answer")), None)
-        explanation = any(t.get("demonstrated") and t["evidence"] == refs for t in turns)
-        demonstrated.append(score(2 if example or explanation else 1,
-                                  unique(refs, example["evidence"] if example else [])))
+        result = score(2 if example or turn.get("demonstrated") else 1,
+                       unique(refs, example["evidence"] if example else []))
+        demonstrated.append(result)
+        # Reading a displayed line, even with a yes/no boundary check, cannot corroborate authorship.
+        # A verified revision effect uses the unseen parent. A full trace checks multiple inputs.
+        probe = turn["probe"]
+        if topic[1:] not in shown or (probe.effect and not probe.edit) or probe.trace_guard:
+            independent.append(result)
     skills["understanding"] = strongest(demonstrated)
     explained = {topic: result["evidence"] for topic, result in zip(mechanisms, demonstrated)
                  if result["level"] == 2}
@@ -119,15 +129,16 @@ def project_result(project, turns):
     elif changes and not denials:
         change = changes[-1]
         skills["ownership"] = score(1, change["evidence"])
-        linked = [s for s in demonstrated if s["level"] == 2 and any(
-            ref in change["evidence"] for ref in s["evidence"] if ref["type"] == "code")]
         supplied = change["linked_change"] == "revision"
         design_link = skills["design_reasoning"]
         additional = (design_link["level"] or 0) >= 3 and any(ref in change["evidence"] for ref in design_link["evidence"]
                                                   if ref["type"] == "code")
+        eligible = demonstrated if additional else independent
+        linked = [s for s in eligible if s["level"] == 2 and any(
+            ref in change["evidence"] for ref in s["evidence"] if ref["type"] == "code")]
         if linked and change["linked_change"] and not gaps and (supplied or additional):
             evidence = unique(change["evidence"], linked[0]["evidence"])
-            if not supplied:
+            if not supplied or linked[0] not in independent:
                 evidence = unique(evidence, design_link["evidence"])
             verdict, reason = "Author", "A claimed change matches a revision, file and independently explained mechanism."
             skills["ownership"] = score(2, evidence)

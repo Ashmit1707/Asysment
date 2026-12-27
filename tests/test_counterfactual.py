@@ -45,7 +45,7 @@ class CounterfactualTests(TestCase):
                         self.assertEqual(areas, {"design_reasoning", "job_fit"})
                         self.assertIn(replacement, q["question"])
                         self.assertNotIn("mutation", q)
-                        self.assertEqual(system.report()["verdict"], "Author")
+                        self.assertEqual(system.report()["verdict"], "Inconclusive")
                         system.model = Mock()
                         system.asked(q["question"])
                         result = system.record(answer)
@@ -60,7 +60,8 @@ class CounterfactualTests(TestCase):
                         prior = [e["turn"] for e in result["evidence"][:-1] if e["type"] == "answer"]
                         self.assertEqual(prior, [3] if conflict else [])
                         self.assertIn(f"regression case: {grade}.", report["summary"])
-                        self.assertEqual(report["verdict"], "Author")
+                        self.assertEqual(report["verdict"], "Inconclusive")
+                        self.assertEqual(report["skills"]["ownership"]["level"], 1)
                         self.assertEqual(report["skills"]["understanding"]["level"], 2)
                         self.assertLessEqual(len(system.turns), 10)
 

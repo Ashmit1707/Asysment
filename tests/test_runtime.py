@@ -103,8 +103,8 @@ class RuntimeTests(unittest.TestCase):
         reply = self.answer(f"I changed shipping.py in {sha}.")
         self.assertIn("shipping.py", reply["follow_up"])
         self.assertEqual(self.system.report()["verdict"], "Inconclusive")
-        self.answer("boxes > 4")
-        self.answer("no")
+        self.answer("It checks when a shipment needs special handling.")
+        self.answer("4, no, no, yes")
         self.assertEqual(self.system.report()["verdict"], "Author")
         self.answer("quantity < 17", "What condition governs quantity?")
         self.assertEqual(self.system.report()["verdict"], "Author")
@@ -135,7 +135,8 @@ class RuntimeTests(unittest.TestCase):
                 self.assertIn(guard.split()[-1], self.answer(guard)["follow_up"])
                 self.answer(answer)
                 report = self.system.report()
-                self.assertEqual(report["verdict"], "Author")
+                self.assertEqual(report["verdict"], "Inconclusive")
+                self.assertEqual(report["skills"]["ownership"]["level"], 1)
                 self.assertEqual(report["skills"]["understanding"]["level"], 2)
                 self.assertEqual(report, self.system.report())
 
@@ -158,7 +159,7 @@ class RuntimeTests(unittest.TestCase):
         self.system.record("quantity >= 17")
         self.assertEqual(self.system.turns[-1]["status"], "verified")
 
-    def test_paraphrase_needs_independent_example(self):
+    def test_visible_guard_and_boundary_cannot_corroborate_ownership(self):
         self.start()
         self.answer(f"I added {self.sha} in inventory.py")
         answer = "It runs when quantity is at least 17."
@@ -166,7 +167,31 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(refs[-1]["quote"], answer)
         self.assertEqual(self.system.report()["verdict"], "Inconclusive")
         self.answer("yes")
-        self.assertEqual(self.system.report()["verdict"], "Author")
+        report = self.system.report()
+        self.assertEqual(report["verdict"], "Inconclusive")
+        self.assertEqual(report["skills"]["ownership"]["level"], 1)
+        self.assertEqual(report["skills"]["understanding"]["level"], 2)
+
+    def test_visible_call_cannot_corroborate_ownership(self):
+        self.start()
+        repo = Path(self.params["repos"][0]["path"])
+        (repo / "display.js").write_text("return amount.toFixed(2);\n")
+        subprocess.run(["git", "add", "display.js"], cwd=repo, check=True)
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "Format the amount"], cwd=repo, check=True)
+        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+        for answer, level in [("return amount.toFixed(2);", 1), ("amount toFixed 2", 1),
+                              ("toFixed rounds amount to 2 decimal places.", 2)]:
+            with self.subTest(answer=answer):
+                self.system.start(**self.params)
+                self.answer(f"I changed display.js in {sha} at line 1.")
+                self.assertIn("return amount.toFixed(2);", self.system.suggest()["question"])
+                self.answer(answer)
+                report = self.system.report()
+                self.assertEqual(report["skills"]["understanding"]["level"], level)
+                self.assertEqual(report["skills"]["ownership"]["level"], 1)
+                self.assertEqual(report["projects"][0]["verdict"], "Inconclusive")
+                self.assertEqual(report["verdict"], "Inconclusive")
 
     def test_real_revision_cannot_hide_missing_work(self):
         self.start()
@@ -264,8 +289,8 @@ class RuntimeTests(unittest.TestCase):
     def test_contribution_then_denial(self):
         self.start()
         self.answer(f"I changed inventory.py in {self.sha}.")
-        self.answer("quantity >= 17")
-        self.answer("yes")
+        self.answer("It decides whether to dispatch the order.")
+        self.answer("17, no, yes, yes")
         self.assertEqual(self.system.report()["verdict"], "Author")
         self.answer("I did not work on this project.", "What did you personally contribute to inventory.py?")
         report = self.system.report()

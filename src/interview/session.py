@@ -75,7 +75,9 @@ class Conversation:
         proposed = self.remaining[0] if self.remaining else None
         if proposed is None and self.mode == "ai_only":
             raise ValueError("No turn available")
-        if proposed and (proposed.question == question or question_with_excerpt(self.roots, proposed) == question):
+        self.shown_line = bool(proposed and proposed.question != question
+                               and question_with_excerpt(self.roots, proposed) == question)
+        if proposed and (proposed.question == question or self.shown_line):
             self.pending = self.remaining.pop(0)
         elif self.probes:
             self.pending = override(question, self.probes, proposed)
@@ -285,7 +287,7 @@ class Conversation:
         self.turns.append(dict(turn=turn, probe=probe, answer=candidate_answer,
                                status=status, assessment=assessment, evidence=refs, linked_change=linked_change,
                                review=review, demonstrated=demonstrated, measured=measured, gaps=gaps,
-                               related_turn=change[0]["turn"] if change else None))
+                               shown_line=self.shown_line, related_turn=change[0]["turn"] if change else None))
         if declined:
             # Keep the answer and advance without scheduling a retry.
             return self._feedback(assessment, refs, review)
