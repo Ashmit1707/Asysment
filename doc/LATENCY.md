@@ -1,20 +1,22 @@
 # Offline Docker latency report
 
-## Final CPU runtime at `f167177`
+## Final CPU runtime at `29a8480`
 
-The [per-interview measurements](benchmarks/finale/final-latency.csv) cover all six starter-kit candidates in copilot and AI-only modes. Each run used the shared job description and the three-turn demo script. The checked-in Dockerfile built with `--no-cache` and network access. The protocol test and harness ran with `--network none` and read-only candidate data. All 28 runtime Python files matched the clean clone.
+The [per-interview measurements](benchmarks/finale/final-latency.csv) include preparation time, each of the three suggestion times, peak Python memory and sampled VRAM for all six starter-kit candidates in copilot and AI-only modes. Each run used the shared job description and the three-turn demo script. The checked-in Dockerfile built with `--no-cache` and network access. The protocol test and harness ran with `--network none` and read-only candidate data. All 28 runtime Python files matched the clean clone.
 
 All seven protocol methods, 12 interviews and two rankings passed without timing violations. The two AI-only runs of candidate 01 produced identical briefs, suggestions, feedback, notes and reports.
 
 | Method | Calls | Mean | Maximum |
 | --- | ---: | ---: | ---: |
-| `start()` | 12 | 1.215 s | 1.376 s |
-| `suggest()` | 36 | 1.588 ms | 2.485 ms |
-| `rank()` | 2 | 0.955 s | 1.149 s |
+| `start()` | 12 | 1.197 s | 1.519 s |
+| `suggest()` | 36 | 1.752 ms | 3.105 ms |
+| `rank()` | 2 | 0.769 s | 0.780 s |
 
-The slowest `asked()`, `record()`, `notes()` and `report()` calls took 2.276, 8.968, 2.694 and 1.927 ms respectively. The harness includes container startup in `start()`. The CSV repeats each mode's ranking time for its six candidates.
+The slowest `asked()`, `record()`, `notes()` and `report()` calls took 3.350, 8.446, 3.456 and 1.980 ms respectively. The harness includes container startup in `start()`. The CSV repeats each mode's ranking time for its six candidates.
 
-Peak Python resident memory was **29,892 KiB (29.19 MiB)** on Ubuntu WSL2. This measures the interviewer process and excludes Git subprocesses and the Docker daemon. The default image ran without GPU access. Device-wide VRAM samples taken every 100 ms during interviews showed **0 MiB**.
+The test machine ran Ubuntu WSL2 with 7.4 GiB of available RAM, an AMD Ryzen 7 7840HS and an NVIDIA RTX 3050 Laptop GPU with 6 GiB of VRAM. The default image ran without GPU access. Device-wide VRAM samples taken every 100 ms during interviews showed **0 MiB**.
+
+Peak Python resident memory was **29,644 KiB (28.95 MiB)**, measured with `getrusage` at process exit. This excludes Git subprocesses and the Docker daemon. The largest sampled container memory peak was 20,164 KiB (19.69 MiB). The container counter includes subprocesses and accounts for shared pages differently from process RSS.
 
 ## Conversational effect checks on December 26, 2026
 

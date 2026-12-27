@@ -17,19 +17,23 @@ For a simple guard the interviewer first tries deterministic interpretation. If 
 
 The interviewer uses the existing clarification slot when the question budget permits. The candidate supplies the literal integer threshold and predicts whether the branch runs one below, at and one above it. For `stock >= 12`, a complete answer is `12, no, yes, yes`. For a Python flag, the candidate supplies the required truth value and predicts outcomes for an empty and a nonempty string. For `if not stock:`, the answer is `falsy, yes, no`. These are checks of the local expression in isolation. They do not establish reachability through enclosing branches or actual runtime types.
 
-The checker compares each answer against the parsed source condition. A complete match can demonstrate understanding. A condition alone gets partial credit. Incomplete prediction lists remain unresolved. The original revision and ownership requirements still apply. See the [paired diagnostic](benchmarks/guard-clarification/README.md).
+The checker compares each answer against the parsed source condition. A complete match can demonstrate understanding. A condition alone gets partial credit. Incomplete prediction lists remain unresolved. A trace computed from a displayed condition earns understanding credit only. See the [paired diagnostic](benchmarks/guard-clarification/README.md).
 
 ### Context and scoring
 
 For eligible non-ownership answers, the optional local reviewer receives the actual question, candidate answer and up to five source lines around the selected citation. The source excerpt is limited to 140 characters per line. The model can only return a fixed label or abstain. Python constructs the evidence, feedback and score. The optional `review` field on `record` separates the model suggestion from the final grade, evidence, missing detail and qualitative confidence. Confidence describes the check used and is not a calibrated probability.
 
-Recognition of a call alone earns at most level 1. Level 2 requires a worked boundary example or a checked explanation. Checks include matching a negated condition and its literal return, checking directory sorting, or corroborating a contextual judgment by masking the named operation and classifying the remaining description against rotated alternatives. The two model checks share weights and can share errors. A design trade-off must relate to a demonstrated mechanism. Level 4 also requires a proposed adaptation and a reported quantitative comparison. The system cannot independently verify the candidate's measurements.
+Recognition of a call alone earns at most level 1. Level 2 requires a worked boundary example or a checked explanation. Checks include matching a negated condition and its literal return, checking directory sorting, or corroborating a contextual judgment by masking the named operation and classifying the remaining description against rotated alternatives. The two model checks share weights and can share errors.
 
-Without a commit ID, a specific claim about a Python file and its enclosing function can be checked against line history. A location match alone does not establish authorship. This route also requires a linked explanation and a linked design trade-off. Ownership verdicts remain heuristic. A reader of public source can describe changes they did not make.
+When a question cites a line number, the interviewer includes the trimmed source line, removes comments and caps the excerpt at 120 characters. The scorer checks the question actually asked for the cited code, including code pasted into a reworded question. It tracks exposure by project, file and line.
+
+A personal claim linked to a Python function through line history can earn ownership level 1. Author requires a verified revision claim and level 2 understanding tied to the same code. The candidate can demonstrate this by explaining an undisplayed mechanism or correctly predicting the effect of a change across two revisions. A project denial or unresolved ownership gap blocks Author. Every project must reach Author for the overall verdict.
+
+The interviewer checks the change in Git history. A reader with access to that history can still claim another person's work and explain it correctly.
 
 Line history uses Git blame's original filename when a file moved. If a supplied revision and path point outside the planned operation, the interviewer checks its first-parent diff for a surviving operation and asks about it after verifying line history. It checks one matching operation to bound Git work. A revision may contain several edits, so this operation may differ from the one the candidate intended. Contradictions invalidate the matching topic at that source location.
 
-An explicit line number narrows this search to the named line. For a unique one-line replacement outside the planned operation, the interviewer asks what changed. It keeps the parent and replacement text private while asking. A correctly ordered pair or an explicitly named addition earns at most level 1 understanding. This evidence alone cannot confirm authorship. Ambiguous explanations get a request for the old and new expressions when a turn is available.
+An explicit line number narrows this search to the named line. For a unique one-line replacement outside the planned operation, the interviewer asks what changed. The question shows the current line and withholds the parent version. A correctly ordered pair or an explicitly named addition earns at most level 1 understanding. This evidence alone cannot confirm authorship. Ambiguous explanations get a request for the old and new expressions when a turn is available.
 
 For explicit ownership claims, the interviewer looks for named files, directories, local or remote-tracking branches and selected technologies in the supplied checkout. It asks for a revision or separate repository when an artifact is missing. An omitted branch, a renamed directory or a dependency without an obvious name can all cause a miss. The report records the gap without counting it as a contradiction.
 
@@ -39,7 +43,7 @@ The interviewer checks for a first-person assertion before looking up a revision
 
 For a Java loop that skips a missing delimiter, the interviewer can combine an explanation of the skip with the operator and threshold given on the immediate follow-up. It checks the delimiter, variable and control flow in the source, then cites both answers. For a simple Java getter it looks for a unique definition returning the named field. The method establishes the return value. Additional claims about later formatting or display need separate evidence.
 
-A measurement plan with a method, metric and varying workload can earn level 2 in design reasoning. A recognized plan alone cannot support authorship or establish that a benchmark ran. The higher levels require a trade-off tied to a demonstrated mechanism.
+A measurement plan with a method, metric and varying workload can earn level 2 in design reasoning. With the optional reviewer enabled, an explanation of a problem, benefit, cost and alternative can earn level 3 when linked to a checked change in Git history. A trade-off sentence or self-reported measurements alone earn neither level 3 nor level 4. Design answers never contribute to ownership or the Author verdict.
 
 ### Repeatable interview tests
 
@@ -104,7 +108,7 @@ docker build -t submission .
 python3 -m tests.protocol --docker
 ```
 
-The Docker check mounts a synthetic Git repository read-only, disables networking and uses a new process for ranking. The image includes only the runtime. GitHub Actions runs these checks for pull requests and pushes to structured, interview-engine and main.
+The Docker check mounts a synthetic Git repository read-only, disables networking and uses a new process for ranking. The image includes only the runtime. GitHub Actions runs these checks for pull requests and pushes to structured, interview-engine, finale and main.
 
 For local integration checks, extract the organizer kit to `starter-kit/`. It stays outside Git and the Docker context.
 
