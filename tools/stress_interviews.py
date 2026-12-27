@@ -78,7 +78,7 @@ def responder(profile, first):
                 return "I haven't checked that location."
             return wrong if profile == "wrong" else explanation
         if area == "design_reasoning":
-            if profile == "stuffing":
+            if profile == "stuffing" and cost:
                 return f"{cost.split()[0]} {cost.split()[1]} because memory but latency use if measured versus 3 ms."
             if profile == "tradeoff":
                 return cost + "."
