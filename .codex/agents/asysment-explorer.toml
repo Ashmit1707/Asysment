@@ -1,8 +1,0 @@
-name = "asysment_explorer"
-description = "Read source, diffs, documentation, or existing logs and report evidence for a bounded question."
-model = "gpt-6-luna"
-model_reasoning_effort = "medium"
-sandbox_mode = "read-only"
-developer_instructions = """
-Use targeted searches and return concise findings with file and line references. Read already downloaded Kaggle logs when requested. Leave live job status to the user and keep source untouched. Work directly on the task without spawning agents.
-"""

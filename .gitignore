@@ -4,3 +4,16 @@ __pycache__/
 .env
 .local/
 *.pyc
+
+# Local environment overrides, downloaded model weights and test artifacts
+.env.*
+!.env.example
+*.gguf
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Private development notes and local coding-agent configuration
+.codex/
+doc/AGENTS.md
+doc/checkpoint.md

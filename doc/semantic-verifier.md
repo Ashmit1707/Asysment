@@ -1,89 +1,60 @@
-# Checking the effect of a claimed edit
+# Evidence-grounded verification of a claimed edit
 
-Design for implementation against `07a3f5a`. Scoring stays frozen during this step.
+The edit-effect verifier checks whether a candidate can explain the behavioral
+consequence of a specific Git change. Recalling a patch or identifying a
+function is not, by itself, evidence of authorship.
 
-Implementation status: revision `2730391` extends the static checks to
-supported multi-language guards and arithmetic. See [current checkpoint](checkpoint.md)
-and [version 6 results](benchmarks/effect-t4-v6/README.md). Opaque changes
-still abstain. The subsequent test-assertion experiment remains unverified.
+## Motivation
 
-## Why start with the question
-
-In the rules runs in [the development results](benchmarks/development-dec/after.csv),
+In the historical rules runs in the [development results](benchmarks/development-dec/after.csv),
 26/28 developer and assisted interviews earned ownership level 1. Only 2/28
-earned understanding level 2. Both explained line 31 while claiming a change
-at line 1026 or 1032 in a different location. Neither corroborated the claim.
-
+earned understanding level 2, and neither corroborated the claimed line.
 All 14 developers supplied the correct replacement on turn 2. In the cached
 traces, 10/14 had no subsequent question with the same code reference.
-The other four got a call-identification question. For example, after the
-candidate identified the stricter integer check in `cookie`, the interview
-moved to a benchmark script. The frozen simulator supplies patch text on the
-first matching turn. These results measure opportunities to demonstrate
-understanding. They cannot establish how many developers could explain the effect.
+The frozen simulator supplies patch text on the first matching turn. These
+results measure opportunities to demonstrate understanding, not authorship
+accuracy.
 
-## First slice, rules only
+## Verification pipeline
 
-1. In `interview/ownership.py`, retain the verified commit, parent, old and new
-   paths, line ranges and replacement on a private probe. Resolve renames
-   through Git. Require an unambiguous mapping to the cited checkout line.
-   Ask for the location if several edits fit. Never select an unrelated first
-   hunk. Keep the existing public evidence schema.
-2. Build a small, deterministic check before asking. Start with a single
-   integer guard against a literal, with simple known return values on both
-   branches. Compare both versions on the same safe input near the boundary.
-   Require different observable results. Reject unknown types, side effects,
-   ambiguous control flow and identical outputs. A changed comparison alone
-   is insufficient. Never execute repository code. Record unsupported cases.
-3. In `interview/session.py`, use an existing spare turn after a verified edit
-   if the answer lacks the effect. Preserve the project coverage budget and
-   ten-turn limit. Ask once, e.g. “For input 4, what did the caller receive
-   before your change and what does it receive now? What causes that difference?”
-   Keep expected values private. Re-ground a human override via `asked()`
-   and discard the check if the question changes. Keep existing operation
-   probes available for unsupported edits.
-4. In `interview/context.py`, require a correct input, both outcomes in order
-   and the causal operation. Bind an explicit answer to the question's input
-   when omitted. Carry the verified edit and explanation turns into the
-   same mechanism evidence. Use the existing `demonstrated` path and
-   `assessment/report.py` gates. Preserve level 1 on patch recall alone.
-   Keep current-code predictions eligible for technical credit independently.
-   Scope a wrong hypothetical to its own question. A missing or ambiguous
-   answer supplies no contradiction or denial.
+1. [Ownership verification](../src/interview/ownership.py) resolves the claimed
+   Git revision and maps the changed source location to the supplied checkout.
+   Ambiguous revisions or locations require clarification.
+2. [Edit-effect extraction](../src/interview/edit_effect.py) constructs a
+   behavioral witness for supported changes, comparing the old and new
+   expressions on a suitable input. Analysis is static: candidate code is
+   never executed. Unsupported or opaque changes remain unresolved.
+3. [Interview scheduling](../src/interview/session.py) uses the verified
+   location and witness to ask an evidence-grounded follow-up within the
+   interview budget.
+4. [Assessment](../src/assessment/report.py) separates understanding from
+   authorship and associates credit with the supporting source and interview
+   turns. An explanation based only on displayed code does not establish
+   ownership.
 
-## Optional Qwen pass
+## Optional local interpretation
 
-Only try extraction when deterministic parsing leaves phrasing unresolved
-and a check exists. Reuse the local classifier's constrained decoding and
-the remaining response deadline. Supply the question and indexed verbatim
-answer spans as untrusted data. Withhold the expected answer and verdict.
+The default runtime is deterministic. For eligible narrow guard witnesses,
+the optional Qwen reviewer can select three verbatim clauses from the answer:
+the previous result, the new result and the causal explanation. The output is
+restricted to indexed JSON spans or abstention. Python checks the result
+against the static witness, including temporal direction and polarity.
+Invalid, duplicate or incomplete indices, conflicting answers, unavailable
+models and timeouts do not produce additional evidence.
 
-Allowed JSON is either `{"abstain":true}` or a single object such as
-`{"before":0,"after":1,"cause":2}`. Each integer selects a candidate span.
-Reject duplicate keys, extra fields, invalid indices and overlapping claims.
-Validate the selected text against explicit temporal cues, polarity, the
-operation and computed results. A model must never rescue reversed results
-by reordering the spans. Reject conflicting claims, instructions masquerading
-as evidence and unsupported paraphrases. On rejection, timeout or missing
-model, return the original rules result. Generate line citations from Git
-and answer quotes from the recorded turn. The model cannot write citations,
-set scores or declare contradictions.
+The reviewer does not generate citations, verdicts or scores.
 
-## Development checks before enabling assistance
+## Evaluation and limitations
 
-- Add independent scripted responses from source and parent revisions.
-  Freeze labels and answer variants before running. Keep the original
-  simulator as a patch-only control. Never feed computed answers to it.
-- Pair direct and conversational explanations with reversed results,
-  irrelevant fluent prose, prompt injection, unchanged output, renamed
-  files, human overrides and unrelated mistakes. Check a reader without a
-  verified claim can earn technical credit alone.
-- Count eligible checks, questions actually asked, answers with enough
-  evidence, accepted explanations and linked level 2 separately. Report
-  the full 28 developer/assisted cases alongside supported cases. Compare
-  false authorship and false accusations across all six profiles.
-- Run focused tests locally, then compare rules and Qwen on the same
-  development inputs on Kaggle. Keep rules as default unless assistance
-  restores corroborated contributions with no additional false authorship
-  or false accusations and stays under 20 seconds per response. Leave the
-  six blind repositories sealed until the release candidate is frozen.
+The [version 6 benchmark](benchmarks/effect-t4-v6/README.md) records the
+paired development results for supported multi-language guards and arithmetic.
+The [answer controls](benchmarks/answer-controls/README.md) and
+[guard audit](benchmarks/guard-audit/README.md) document further checks.
+
+These evaluations establish supported behavior under their specific inputs.
+They do not prove that a person authored a repository. A reader with access
+to Git history may also explain a change correctly. Unsupported expressions
+and insufficient evidence should remain unresolved.
+
+See [architecture](architecture.md), [solution](../SOLUTION.md) and
+[research](../RESEARCH.md) for the broader system and its limitations.
